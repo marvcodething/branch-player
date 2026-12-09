@@ -84,15 +84,15 @@ That's a complete story.
 
 ### Choices and defaults
 
-- Choices are shown in order. **The first choice is the default.** If the viewer doesn't pick anything in time, that's the one that plays. To change the default, reorder the choices in the panel.
+- Choices are shown in order. **The first choice is the default.** If the viewer reaches the clip's final frame without picking, playback waits there for their choice. To change the default, reorder the choices in the panel.
 - Each node can use a different rule. Open **Overrides** in the panel to choose **Take a random choice** instead, or to change how early the choices show up.
-- Choices lock in just under a second before the clip ends, so the next clip can start with no gap. After that, the pick can't be changed.
+- A pick made before the final frame locks in just under a second before the clip ends, so the next clip can start with no gap. If no pick has been made by then, playback pauses on the final frame and waits. The pick can't be changed after it locks.
 
 ### How long viewers have to choose
 
 By default, choices appear **5 seconds** before the clip ends. Open **Overrides** and set **Choice window** to change it for one node. Use a longer window for big decisions and a shorter one for quick beats.
 
-> Tip: if a clip is shorter than its choice window, the choices simply appear from the start of the clip. Very short branching clips leave the viewer little time, so give them a longer clip or a quicker default.
+> Tip: if a clip is shorter than its choice window, the choices appear from the start. If the viewer needs more time, the clip will hold on its final frame until they choose.
 
 ### Joining branches back together
 
@@ -180,7 +180,7 @@ The bar at the bottom of the editor tells you if something needs fixing, and a *
 
 **Nothing happens when the story should start.** Press **Start** in the player. Browsers don't play video until you click.
 
-**The wrong clip played after a choice.** If the viewer doesn't choose in time, the default (first) choice plays. Check the order of your choices.
+**A different choice was used after a buffering stall.** The first choice is the fallback for a real playback stall. Check the order of your choices, or set the node's fallback to random.
 
 **I can't delete a clip.** It's still used by a node. Change that node's video first.
 

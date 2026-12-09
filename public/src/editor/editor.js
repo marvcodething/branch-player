@@ -1,6 +1,7 @@
 // Twine-style story map. Edits story.json through the dev server's API (scripts/server.mjs)
 // and builds it with transcode.mjs for the player. All story mutations go through storyModel.js.
 import * as M from './storyModel.js';
+import { createEditorTutorial } from './tutorial.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,6 +27,7 @@ const canvas = $('#canvas');
 const cardsEl = $('#cards');
 const edgesEl = $('#edges');
 const rubber = $('#rubber');
+createEditorTutorial({ getSelected: () => selected, selectNode: id => select(id) });
 
 // ---------- persistence ----------
 async function load() {
@@ -87,7 +89,7 @@ function cardHtml(id, n) {
     : '<div class="src missing">No video</div>';
   return `<div class="ed-card-head" title="Drag to move"><span class="name">${esc(n.label || id)}</span>${tags.join('')}</div>
     <div class="ed-card-body">${src}<div class="prompt">${esc(n.prompt)}</div></div>
-    <div class="ed-handle" title="Drag to another node to add a choice, or to empty space to branch to a new node"></div>`;
+    <div class="ed-handle" data-tutorial="edge-handle" title="Drag to another node to add a choice, or to empty space to branch to a new node"></div>`;
 }
 
 function renderCards() {
@@ -101,6 +103,7 @@ function renderCards() {
       el = document.createElement('div');
       el.className = 'ed-card';
       el.dataset.id = id;
+      el.dataset.tutorial = 'node-card';
       cardsEl.append(el);
     }
     const html = cardHtml(id, n);
@@ -280,6 +283,7 @@ function select(id) {
   renderCards();
   renderEdges();
   renderPanel();
+  if (selected) document.dispatchEvent(new CustomEvent('editor-node-selected', { detail: { id: selected } }));
 }
 
 // Selecting an edge also opens its source node's panel, where the choice text is editable.
@@ -289,6 +293,7 @@ function selectEdge(from, i) {
   renderCards();
   renderEdges();
   renderPanel();
+  document.dispatchEvent(new CustomEvent('editor-node-selected', { detail: { id: from } }));
 }
 
 // Text fields update the story without re-rendering the panel, so focus and caret stay put.
@@ -590,6 +595,11 @@ function addNodeAt(p) {
 }
 
 wrap.addEventListener('pointerdown', e => {
+  if (document.body.classList.contains('ed-tour-paused')) {
+    const card = e.target.closest('.ed-card');
+    if (card) { e.preventDefault(); select(card.dataset.id); }
+    return;
+  }
   if (e.button === 1) return startPan(e);
   if (e.button !== 0) return;
   const grip = e.target.closest('.ed-grip');
@@ -740,6 +750,7 @@ $('#addBtn').addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', e => {
+  if (document.body.classList.contains('ed-tour-active') || document.body.classList.contains('ed-tour-paused')) return;
   if (e.target.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
     if (selectedEdge) {

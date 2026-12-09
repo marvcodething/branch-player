@@ -63,7 +63,7 @@ MSE needs the page served over HTTP. Opening `index.html` as a file won't work.
 }
 ```
 
-A node with **no choices** is an ending. A node with **one choice** continues automatically with no UI.
+A node with **no choices** is an ending. A node with **one choice** continues automatically with no UI. For branching nodes, if the viewer reaches the last frame without choosing, playback waits there until they pick.
 
 ## Share and embed
 
@@ -86,7 +86,7 @@ The bundle's `embed.html` repeats the snippet and lists the `postMessage` events
 1. **Transcode.** Every clip is converted to the same codec, resolution, frame rate and audio format, then split into 2-second fMP4 segments with a keyframe at the start of each. Video and audio are separate tracks. Clips without audio get a silent track. MSE can only splice media that shares one codec configuration, so this step is what makes the player format-agnostic.
 2. **One timeline.** The engine opens one `MediaSource` with one video and one audio `SourceBuffer`. Each clip that plays becomes a timeline entry placed at the previous entry's end time, using `timestampOffset` to shift it into place and append windows to trim it exactly.
 3. **Prefetch.** As soon as a clip is scheduled, the first segments of every node it can branch to are downloaded into memory, but not appended.
-4. **Choose, then lock.** Choices open `choiceWindow` seconds before the end. At `lockLead` seconds before the end, the pick (or the default) is committed, and the next clip's prefetched segments are appended right after the current clip.
+4. **Choose, then lock.** Choices open `choiceWindow` seconds before the end. A pick made before `lockLead` seconds remain is committed then, and the next clip's prefetched segments are appended right after the current clip. If the viewer reaches the final frame without picking, playback pauses there and waits for their choice.
 5. **Measure.** `requestVideoFrameCallback` watches presented frames. At each seam it logs the time between the last frame of one clip and the first frame of the next. One frame's duration (33.3 ms at 30 fps) means the seam is invisible.
 
 ## Engine API
@@ -109,13 +109,19 @@ engine.getState();      // snapshot for rendering: current node, clip time, wind
 engine.stop();
 ```
 
-Events: `clipstart`, `choicewindow`, `pick`, `locked`, `handoff`, `stall`, `ended`, `error`.
+Events: `clipstart`, `choicewindow`, `pick`, `vote`, `locked`, `handoff`, `stall`, `ended`, `error`.
 
 ## Browser support
 
 Desktop Chrome, Edge, Firefox and Safari all support MSE with H.264/AAC in fMP4. `requestVideoFrameCallback` (used only for seam measurement and precise clip detection) is in Chromium, Safari, and Firefox 132+.
 
 iPhone needs `ManagedMediaSource` (iOS 17.1+). It's the same model with a few extra events; not wired up yet.
+
+## Voting prototype
+
+Open the demo with `/?story=demo&voting=1` to enable local voting. Up to four choices are shown and counted. Votes can come from seven physical keyboard clusters (`1–4`, `QWER`, `ASDF`, `ZXCV`, `7–0`, `UIOP`, `JKL;`), connected gamepad buttons 0–3, or on-screen clicks. Each voter has one replaceable vote per choice window. Ties use `defaults.tieBreak` (`default` by default; the default option wins if tied, otherwise the lowest tied index) or `random`. A story can enable voting by setting `defaults.voting: true` and `defaults.tieBreak: "default" | "random"`.
+
+This is a single-machine prototype: it has no network or voter weighting, supports at most four choices and up to four gamepads, and Chromium may not expose a pad until a button is pressed. Use **Download vote log (CSV)** to save the local tally and seam gap data.
 
 ## Known limits and next steps
 

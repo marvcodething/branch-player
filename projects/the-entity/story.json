@@ -1,0 +1,263 @@
+{
+  "title": "The Entity",
+  "start": "start",
+  "output": {
+    "codec": "h264",
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "crf": 22,
+    "maxrate": "5M",
+    "audioBitrate": "128k",
+    "segmentSeconds": 2
+  },
+  "defaults": {
+    "choiceWindow": 5,
+    "lockLead": 0.75,
+    "fallback": "first"
+  },
+  "nodes": {
+    "start": {
+      "label": "Start",
+      "source": "source/C9012A14-61BB-4B9E-9696-7507EE00009E.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "Kill Jack",
+          "to": "node-2"
+        },
+        {
+          "label": "Kill Miles",
+          "to": "node"
+        }
+      ],
+      "editor": {
+        "x": -100,
+        "y": 100
+      }
+    },
+    "node": {
+      "label": "Kill Miles",
+      "source": "source/copy_C84F9DC6-EC02-4767-B082-0892F5328ED8.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "New choice",
+          "to": "node-8"
+        }
+      ],
+      "editor": {
+        "x": 150,
+        "y": -150
+      }
+    },
+    "node-2": {
+      "label": "Kill Jack",
+      "source": "source/copy_21AE9FB1-839A-40A8-AE37-5C1C14E1C599.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "New choice",
+          "to": "node-9"
+        }
+      ],
+      "editor": {
+        "x": 225,
+        "y": 300
+      }
+    },
+    "node-3": {
+      "label": "Kill Miles",
+      "source": "source/copy_C84F9DC6-EC02-4767-B082-0892F5328ED8-2.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "New choice",
+          "to": "node-10"
+        }
+      ],
+      "editor": {
+        "x": 850,
+        "y": 300
+      }
+    },
+    "node-4": {
+      "label": "Kill Casey",
+      "source": "source/copy_916C1822-5C9F-43B2-A6A1-8F7A0CA1DE09.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "Cont",
+          "to": "node-11"
+        }
+      ],
+      "editor": {
+        "x": 650,
+        "y": 600
+      }
+    },
+    "node-5": {
+      "label": "Find Peace",
+      "source": "source/A001_12011550_C057.mov",
+      "prompt": "",
+      "choices": [],
+      "editor": {
+        "x": 600,
+        "y": 125
+      }
+    },
+    "node-6": {
+      "label": "Kill Jack",
+      "source": "source/copy_21AE9FB1-839A-40A8-AE37-5C1C14E1C599-2.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "New choice",
+          "to": "node-10"
+        }
+      ],
+      "editor": {
+        "x": 900,
+        "y": 0
+      }
+    },
+    "node-7": {
+      "label": "Kill Casey",
+      "source": "source/copy_916C1822-5C9F-43B2-A6A1-8F7A0CA1DE09-2.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "New choice",
+          "to": "node-12"
+        }
+      ],
+      "editor": {
+        "x": 725,
+        "y": -425
+      }
+    },
+    "node-8": {
+      "label": "Continue",
+      "source": "source/A001_12011546_C050.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "Kill Casey",
+          "to": "node-7"
+        },
+        {
+          "label": "Kill Jack",
+          "to": "node-6"
+        },
+        {
+          "label": "Find Peace",
+          "to": "node-5"
+        }
+      ],
+      "editor": {
+        "x": 400,
+        "y": -250
+      }
+    },
+    "node-9": {
+      "label": "Continue",
+      "source": "source/A001_12011546_C048.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "Find Peace",
+          "to": "node-5"
+        },
+        {
+          "label": "Kill Miles",
+          "to": "node-3"
+        },
+        {
+          "label": "Kill Casey",
+          "to": "node-4"
+        }
+      ],
+      "editor": {
+        "x": 475,
+        "y": 450
+      }
+    },
+    "node-10": {
+      "label": "Continue Jack and Miles",
+      "source": "source/A001_12011546_C049.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "Repent",
+          "to": "node-13"
+        },
+        {
+          "label": "Rest",
+          "to": "node-14"
+        }
+      ],
+      "editor": {
+        "x": 1300,
+        "y": 125
+      }
+    },
+    "node-11": {
+      "label": "Continue Jack and Casey",
+      "source": "source/A001_12011547_C052.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "Repent",
+          "to": "node-13"
+        },
+        {
+          "label": "Rest",
+          "to": "node-14"
+        }
+      ],
+      "editor": {
+        "x": 1250,
+        "y": 375
+      }
+    },
+    "node-12": {
+      "label": "Continue Miles and Casey",
+      "source": "source/A001_12011546_C051.mov",
+      "prompt": "",
+      "choices": [
+        {
+          "label": "Rest",
+          "to": "node-14"
+        },
+        {
+          "label": "Repent",
+          "to": "node-13"
+        }
+      ],
+      "editor": {
+        "x": 1300,
+        "y": -100
+      }
+    },
+    "node-13": {
+      "label": "Repent",
+      "source": "source/A001_12011550_C058.mov",
+      "prompt": "",
+      "choices": [],
+      "editor": {
+        "x": 1575,
+        "y": 225
+      }
+    },
+    "node-14": {
+      "label": "Rest",
+      "source": "source/A001_12011550_C059.mov",
+      "prompt": "",
+      "choices": [],
+      "editor": {
+        "x": 1575,
+        "y": 0
+      }
+    }
+  }
+}

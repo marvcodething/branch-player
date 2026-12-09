@@ -130,7 +130,7 @@ function frame() {
   const s = engine.getState();
   if (s.entry) {
     const branching = s.node.choices.length > 1;
-    const show = branching && s.entry.windowOpen && s.remaining > 0 && s.entry === renderedEntry;
+    const show = branching && s.entry.windowOpen && (s.remaining > 0 || s.waitingForChoice) && s.entry === renderedEntry;
     $('#choices').hidden = !show;
     if (show) $('#countdownBar').style.width = Math.max(0, Math.min(100, (s.lockIn / (s.window - engine.options.lockLead)) * 100)) + '%';
   }
