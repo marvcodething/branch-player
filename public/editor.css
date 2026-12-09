@@ -173,9 +173,7 @@ body.editor .ed-title:focus { border-color: var(--ed-border); }
 .ed-open:hover { background: #188046; }
 .ed-log { margin: 0; max-height: 50vh; overflow: auto; background: var(--ed-input); border: 1px solid var(--ed-border); padding: 8px; white-space: pre-wrap; font-size: 0.75rem; }
 
-@media (max-width: 700px) {
-  .ed-shell { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
-  .ed-panel { width: auto; max-height: 50vh; border-left: 0; border-top: 1px solid var(--ed-border); }
-  .ed-status { display: none; }
-  .ed-legend { display: none; }
-}
+/* ---------- interactive editor tutorial ---------- */
+.ed-tour-layer { position: fixed; inset: 0; z-index: 200; pointer-events: none; }
+.ed-tour-curtain { position: fixed; background: rgba(0, 0, 0, 0.66); pointer-events: auto; }
+.ed-tour-spotlight { position: fixed; border: 2px s

@@ -11,7 +11,7 @@
 <body class="editor">
 <div class="ed-shell">
   <div class="ed-stage">
-    <main class="ed-canvas-wrap" id="canvasWrap" aria-label="Story map">
+    <main class="ed-canvas-wrap" id="canvasWrap" aria-label="Story map" data-tutorial="map" tabindex="-1">
       <div class="ed-canvas" id="canvas">
         <svg class="ed-links" id="links" aria-hidden="true">
           <defs>
@@ -26,13 +26,13 @@
         <div id="cards"></div>
       </div>
     </main>
-    <div class="ed-zoom" role="group" aria-label="Zoom">
+    <div class="ed-zoom" role="group" aria-label="Zoom" data-tutorial="zoom">
       <button id="zoomOut" title="Zoom out (-)" aria-label="Zoom out">−</button>
       <button id="zoomLevel" title="Reset to 100% (1)">100%</button>
       <button id="zoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
-      <button id="zoomFit" title="Fit all nodes (0)">Fit</button>
+      <button id="zoomFit" title="Fit all nodes (0)" data-tutorial="fit">Fit</button>
     </div>
-    <div class="ed-legend" aria-label="Edge legend">
+    <div class="ed-legend" aria-label="Edge legend" data-tutorial="legend">
       <div class="ed-legend-title">Edges</div>
       <div class="row"><svg width="34" height="10" aria-hidden="true"><line x1="1" y1="5" x2="33" y2="5" class="edge default"/></svg>Default choice (taken if the viewer doesn't pick)</div>
       <div class="row"><svg width="34" height="10" aria-hidden="true"><line x1="1" y1="5" x2="33" y2="5" class="edge choice"/></svg>Other choice</div>
@@ -49,28 +49,28 @@
     </div>
     <div class="ed-field">
       <label for="fLabel">Name</label>
-      <input id="fLabel" type="text">
+      <input id="fLabel" type="text" data-tutorial="node-name">
       <span class="ed-hint data" id="fId"></span>
     </div>
     <div class="ed-field" id="videoField">
       <label for="fSource">Video</label>
-      <select id="fSource"></select>
+      <select id="fSource" data-tutorial="video-source"></select>
       <div class="ed-upload">
-        <button id="uploadBtn" type="button">Upload clip…</button>
+        <button id="uploadBtn" type="button" data-tutorial="upload">Upload clip…</button>
         <progress id="uploadBar" max="1" value="0" hidden></progress>
       </div>
       <span class="ed-hint" id="uploadMsg">Clips you upload belong to this story. You can also drop a video file here.</span>
     </div>
     <div class="ed-field">
       <label for="fPrompt">Prompt</label>
-      <input id="fPrompt" type="text" placeholder="Shown above the choices">
+      <input id="fPrompt" type="text" placeholder="Shown above the choices" data-tutorial="prompt">
     </div>
     <div class="ed-field">
       <h2>Choices</h2>
       <p class="ed-hint">The first choice is the default when the viewer doesn't pick. Drag from the yellow dot on a node's right edge to add one.</p>
-      <ol class="ed-choices" id="fChoices"></ol>
+      <ol class="ed-choices" id="fChoices" data-tutorial="choices"></ol>
     </div>
-    <details class="ed-field">
+    <details class="ed-field" data-tutorial="overrides">
       <summary>Overrides</summary>
       <label for="fWindow">Choice window (seconds, blank = story default)</label>
       <input id="fWindow" type="number" min="1" max="30" step="0.5">
@@ -91,48 +91,31 @@
 
 <footer class="ed-bar">
   <a class="ed-home" href="projects.html">← Stories</a>
-  <input class="ed-title" id="title" type="text" aria-label="Story title">
-  <span class="ed-status" id="status"></span>
+  <input class="ed-title" id="title" type="text" aria-label="Story title" data-tutorial="story-title">
+  <span class="ed-status" id="status" data-tutorial="save-status"></span>
   <span class="ed-spacer"></span>
   <button id="addBtn">+ Node</button>
   <button id="clipsBtn">Clips</button>
   <button id="saveBtn">Save</button>
+  <button id="tutorialBtn" type="button" aria-haspopup="dialog" aria-controls="editorTutorial">Tutorial</button>
   <button id="exportBtn" title="Build and package this story as a static site you can host or embed">Export</button>
   <button id="draftBtn" title="Fast, low-quality build for previewing">Draft play</button>
   <button id="playBtn" class="primary">Play</button>
 </footer>
 
-<div class="ed-overlay" id="buildOverlay" hidden>
-  <div class="ed-dialog" role="dialog" aria-modal="true" aria-labelledby="buildTitle">
-    <h3 id="buildTitle">Building…</h3>
-    <pre class="ed-log data" id="buildLog"></pre>
-    <div id="exportInfo" hidden>
-      <p class="ed-hint">Upload the unzipped folder to any static host (Netlify, Cloudflare Pages, S3…), then embed it:</p>
-      <textarea class="ed-log data" id="embedSnippet" rows="3" readonly></textarea>
-      <p class="ed-hint">Replace <code>YOUR-HOST</code> with the folder's URL. The folder also contains <code>embed.html</code> with the postMessage events.</p>
+<div class="ed-tour-layer" id="editorTutorial" hidden>
+  <div class="ed-tour-curtain" id="tourCurtainTop" aria-hidden="true"></div>
+  <div class="ed-tour-curtain" id="tourCurtainBottom" aria-hidden="true"></div>
+  <div class="ed-tour-curtain" id="tourCurtainLeft" aria-hidden="true"></div>
+  <div class="ed-tour-curtain" id="tourCurtainRight" aria-hidden="true"></div>
+  <div class="ed-tour-spotlight" id="tourSpotlight" aria-hidden="true"></div>
+  <section class="ed-tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourHeading" aria-describedby="tourDescription">
+    <div class="ed-tour-card-head">
+      <span class="ed-tour-progress" id="tourProgress" aria-live="polite"></span>
+      <button id="tourClose" type="button" aria-label="Close tutorial">×</button>
     </div>
-    <div class="ed-panel-actions">
-      <button id="copySnippet" hidden>Copy embed code</button>
-      <button id="buildClose" hidden>Close</button>
-    </div>
-  </div>
-</div>
-
-<div class="ed-overlay" id="clipsOverlay" hidden>
-  <div class="ed-dialog" role="dialog" aria-modal="true" aria-labelledby="clipsTitle">
-    <h3 id="clipsTitle">Clips in this story</h3>
-    <ul class="ed-clips" id="clipsList"></ul>
-    <div class="ed-upload">
-      <button id="clipsUploadBtn" type="button">Upload clip…</button>
-      <progress id="clipsBar" max="1" value="0" hidden></progress>
-      <span class="ed-hint" id="clipsMsg"></span>
-    </div>
-    <div class="ed-panel-actions">
-      <button id="clipsClose">Close</button>
-    </div>
-  </div>
-</div>
-
-<script type="module" src="src/editor/editor.js"></script>
-</body>
-</html>
+    <h2 id="tourHeading" tabindex="-1"></h2>
+    <p id="tourDescription"></p>
+    <button id="tourSelectNode" type="button" hidden>Select a node to continue</button>
+    <div class="ed-tour-demo" id="tourEdgeDemo" hidden>
+      <svg viewBox="0
