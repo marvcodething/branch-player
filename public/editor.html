@@ -118,4 +118,58 @@
     <p id="tourDescription"></p>
     <button id="tourSelectNode" type="button" hidden>Select a node to continue</button>
     <div class="ed-tour-demo" id="tourEdgeDemo" hidden>
-      <svg viewBox="0
+      <svg viewBox="0 0 300 82" role="img" aria-labelledby="tourDemoTitle">
+        <title id="tourDemoTitle">Drag the yellow handle from one node to another</title>
+        <rect class="demo-node" x="14" y="20" width="92" height="42" rx="4"/>
+        <text x="25" y="45">Current node</text>
+        <circle class="demo-handle" cx="106" cy="41" r="5"/>
+        <path class="demo-path" d="M111 41 C150 41 158 41 195 41"/>
+        <rect class="demo-node" x="195" y="20" width="92" height="42" rx="4"/>
+        <text x="214" y="45">Next node</text>
+        <path class="demo-pointer" d="M0 0 L0 17 L5 13 L9 22 L13 20 L9 11 L16 11 Z"/>
+      </svg>
+      <span>Drag the yellow handle onto another node.</span>
+    </div>
+    <div class="ed-tour-actions">
+      <button id="tourSkip" type="button">Skip tour</button>
+      <span class="ed-tour-spacer"></span>
+      <button id="tourBack" type="button">Back</button>
+      <button id="tourNext" class="primary" type="button">Next</button>
+    </div>
+  </section>
+</div>
+
+<div class="ed-overlay" id="buildOverlay" hidden>
+  <div class="ed-dialog" role="dialog" aria-modal="true" aria-labelledby="buildTitle">
+    <h3 id="buildTitle">Building…</h3>
+    <pre class="ed-log data" id="buildLog"></pre>
+    <div id="exportInfo" hidden>
+      <p class="ed-hint">Upload the unzipped folder to any static host (Netlify, Cloudflare Pages, S3…), then embed it:</p>
+      <textarea class="ed-log data" id="embedSnippet" rows="3" readonly></textarea>
+      <p class="ed-hint">Replace <code>YOUR-HOST</code> with the folder's URL. The folder also contains <code>embed.html</code> with the postMessage events.</p>
+    </div>
+    <div class="ed-panel-actions">
+      <button id="copySnippet" hidden>Copy embed code</button>
+      <button id="buildClose" hidden>Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="ed-overlay" id="clipsOverlay" hidden>
+  <div class="ed-dialog" role="dialog" aria-modal="true" aria-labelledby="clipsTitle">
+    <h3 id="clipsTitle">Clips in this story</h3>
+    <ul class="ed-clips" id="clipsList"></ul>
+    <div class="ed-upload">
+      <button id="clipsUploadBtn" type="button">Upload clip…</button>
+      <progress id="clipsBar" max="1" value="0" hidden></progress>
+      <span class="ed-hint" id="clipsMsg"></span>
+    </div>
+    <div class="ed-panel-actions">
+      <button id="clipsClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/editor/editor.js"></script>
+</body>
+</html>

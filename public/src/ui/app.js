@@ -277,4 +277,79 @@ function renderNodes() {
     return `<div class="node${s?.entry?.id === id ? ' is-live' : ''}">` +
       `<div class="node-head"><span class="node-name">${esc(n.label)}</span>` +
       `<span class="data muted">${n.duration.toFixed(2)} s · ${n.video.segments.length} seg · ${esc(n.source)}${n.hasSourceAudio ? '' : ' (silent)'}</span></div>` +
-      `<div class="node-edges">
+      `<div class="node-edges">${edges}</div></div>`;
+  }).join('');
+}
+
+function renderPrefetch() {
+  if (!engine) return;
+  const list = engine.prefetchStatus();
+  $('#preload').innerHTML = list.length
+    ? list.map(p => {
+        const pill = p.chosen ? '<span class="pill ok">appending</span>'
+          : p.ready === p.total ? '<span class="pill ok">in memory</span>'
+          : '<span class="pill cue">fetching</span>';
+        return `<div class="preload-row"><span>${esc(p.label)}</span><span class="data muted">${p.ready}/${p.total} segs</span>${pill}</div>`;
+      }).join('')
+    : '<p class="empty">No branches from this clip.</p>';
+}
+
+function initSettings() {
+  const bind = (id, key, fmtOut) => {
+    const el = $('#' + id), out = $('#' + id + 'Out');
+    el.value = engine.options[key];
+    if (out) out.textContent = fmtOut(+el.value);
+    el.addEventListener('input', () => {
+      const v = el.type === 'range' ? +el.value : el.value;
+      engine.setOption(key, v);
+      if (out) out.textContent = fmtOut(v);
+    });
+  };
+  bind('choiceWindow', 'choiceWindow', v => v.toFixed(1) + ' s');
+  bind('lockLead', 'lockLead', v => v.toFixed(2) + ' s');
+  bind('fallback', 'fallback', v => v);
+
+  const arSelect = $('#arMode');
+  arSelect.addEventListener('change', () => { arMode = arSelect.value; applyArMode(); });
+
+  const toggle = $('#crossfadeToggle');
+  const durSlider = $('#crossfadeDur');
+  const durOut = $('#crossfadeDurOut');
+
+  toggle.addEventListener('change', () => {
+    crossfadeEnabled = toggle.checked;
+    if (!crossfadeEnabled) cancelCrossfade();
+  });
+
+  durSlider.addEventListener('input', () => {
+    crossfadeDuration = +durSlider.value;
+    durOut.textContent = crossfadeDuration.toFixed(1) + ' s';
+  });
+}
+
+// ---------- controls ----------
+$('#startBtn').addEventListener('click', start);
+$('#againBtn').addEventListener('click', start);
+$('#restartBtn').addEventListener('click', start);
+$('#pauseBtn').addEventListener('click', () => {
+  if (video.paused) { video.play(); $('#pauseBtn').textContent = 'Pause'; }
+  else { video.pause(); $('#pauseBtn').textContent = 'Resume'; }
+});
+$('#muteBtn').addEventListener('click', () => {
+  video.muted = !video.muted;
+  $('#muteBtn').textContent = video.muted ? 'Unmute' : 'Mute';
+});
+
+$('#downloadVotes').addEventListener('click', () => {
+  const q = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
+  const rows = [['node','voterId','choiceIndex','tally','winnerIndex','tied','tieBreak','voters','gapMsAfter']];
+  for (const r of votesLog) {
+    const voterRows = r.voteResult?.votes || [];
+    if (!voterRows.length) rows.push([r.node, '', '', '', '', false, engine.options.tieBreak || 'default', 0, r.gapMsAfter]);
+    for (const [id, index] of voterRows) rows.push([r.node, id, index, r.voteResult.tally.join('|'), r.voteResult.winnerIndex, r.voteResult.tied, r.voteResult.tieBreak, r.voteResult.voters, r.gapMsAfter]);
+  }
+  const blob = new Blob([rows.map(row => row.map(q).join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'branch-votes.csv'; a.click(); URL.revokeObjectURL(a.href);
+});
+
+boot();

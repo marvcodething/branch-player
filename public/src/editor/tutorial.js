@@ -122,4 +122,52 @@ export function createEditorTutorial({ getSelected = () => null, selectNode = ()
 
   function close(completed = false) {
     if (layer.hidden && !pausedForNode) return;
-    layer.hi
+    layer.hidden = true;
+    pausedForNode = false;
+    document.body.classList.remove('ed-tour-active');
+    document.body.classList.remove('ed-tour-paused');
+    removeOverlayListeners();
+    if (getSelected() !== previousSelection) selectNode(previousSelection);
+    if (completed) {
+      try { localStorage.setItem(completionKey, '1'); } catch {}
+    }
+    returnFocus?.focus();
+  }
+
+  function open() {
+    index = 0;
+    pausedForNode = false;
+    document.body.classList.remove('ed-tour-paused');
+    returnFocus = document.activeElement;
+    previousSelection = getSelected();
+    layer.hidden = false;
+    document.body.classList.add('ed-tour-active');
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    render();
+  }
+
+  launch.addEventListener('click', open);
+  $('#tourClose').addEventListener('click', () => close());
+  $('#tourSkip').addEventListener('click', () => close());
+  selectNodeButton.addEventListener('click', pauseForNode);
+  back.addEventListener('click', () => { if (index > 0) { index--; render(); } });
+  next.addEventListener('click', () => {
+    if (index === STEPS.length - 1) return close(true);
+    index++;
+    render();
+  });
+
+  card.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+    if (event.key !== 'Tab') return;
+    const focusable = [...card.querySelectorAll('button:not(:disabled)')];
+    const first = focusable[0], last = focusable.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+  document.addEventListener('editor-node-selected', resumeAfterNode);
+  document.addEventListener('keydown', event => {
+    if (pausedForNode && event.key === 'Escape') { event.preventDefault(); close(); }
+  });
+}
