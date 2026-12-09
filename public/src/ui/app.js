@@ -1,6 +1,7 @@
 // Demo UI for BranchEngine. Everything playback-related lives in ../engine; this file only
 // renders engine state and forwards viewer input.
 import { BranchEngine } from '../engine/BranchEngine.js';
+import { createVoters } from './voters.js';
 
 const $ = s => document.querySelector(s);
 const video = $('#video');
@@ -8,6 +9,10 @@ const log = [];
 let engine = null;
 let story = null;
 let renderedEntry = null;
+let voters = null;
+const votesLog = [];
+let votingEnabled = false;
+let voteResultTimer = null;
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = t => {
@@ -97,17 +102,28 @@ async function boot() {
     return;
   }
 
-  engine = new BranchEngine(video, story, { baseUrl });
-  window.__branch = { engine, log };
+  votingEnabled = params.get('voting') === '1' || story.defaults?.voting === true;
+  engine = new BranchEngine(video, story, { baseUrl, voting: votingEnabled });
+  window.__branch = { engine, log, votes: votesLog };
 
   engine.on('clipstart', () => { renderNodes(); applyArMode(); });
   engine.on('choicewindow', () => buildChoices());
+  engine.on('vote', () => updateVoteCounts());
   engine.on('pick', ({ choice }) => markPicked(choice));
-  engine.on('locked', ({ entry, choice }) => {
+  engine.on('locked', ({ entry, choice, voteResult }) => {
     markPicked(choice, true);
     scheduleCrossfade(entry.end);
+    if (votingEnabled) {
+      votesLog.push({ node: entry.id, voteResult, gapMsAfter: null });
+      $('#downloadVotes').hidden = false;
+      if (entry.node.choices.length > 1) showVoteResult(entry, choice, voteResult);
+    }
   });
-  engine.on('handoff', h => { log.unshift(h); renderLog(); });
+  engine.on('handoff', h => {
+    log.unshift(h); renderLog();
+    const pending = votesLog.find(r => r.node === h.from && r.gapMsAfter == null);
+    if (pending) pending.gapMsAfter = h.gapMs;
+  });
   engine.on('ended', () => { $('#endCard').hidden = false; $('#pauseBtn').disabled = true; });
   engine.on('error', err => { console.error(err); $('#pickStatus').textContent = 'Playback error: ' + err.message; });
 
@@ -115,8 +131,14 @@ async function boot() {
   renderNodes();
   $('#storyMeta').textContent = `${story.title} · ${Object.keys(story.nodes).length} nodes · ${story.fps} fps · ${story.mime.video.match(/codecs="([^"]+)"/)?.[1]}`;
   $('#startTitle').textContent = story.title;
-  $('#startSub').textContent = "Choices appear near the end of each clip. If you don't pick, the default is taken.";
+  $('#startSub').textContent = 'Choices appear near the end of each clip. If you reach the last frame without picking, playback waits for your choice.';
   $('#startBtn').disabled = false;
+  if (votingEnabled) {
+    document.querySelector('.transport-controls .status').textContent = 'Vote with key clusters, gamepads, or on-screen choices.';
+    $('#voteSummary').hidden = false;
+    $('#voterList').hidden = false;
+    voters = createVoters((id, i) => engine.vote(id, i), ids => { $('#voterList').textContent = ids.length ? 'Voters: ' + ids.join(', ') : 'Voters: none yet'; });
+  }
   requestAnimationFrame(frame);
   setInterval(renderPrefetch, 250);
 }
@@ -147,14 +169,33 @@ function buildChoices() {
   $('#prompt').textContent = s.node.prompt || 'Choose';
   const row = $('#choiceRow');
   row.textContent = '';
-  s.node.choices.forEach((ch, i) => {
+  s.node.choices.slice(0, 4).forEach((ch, i) => {
     const b = document.createElement('button');
     b.className = 'choice';
     b.id = 'choice-' + i;
-    b.innerHTML = `<kbd>${i + 1}</kbd><span>${esc(ch.label)}</span>` + (ch === s.defaultChoice ? '<span class="def">default</span>' : '');
-    b.addEventListener('click', () => engine.pick(i));
+    b.innerHTML = `<kbd>${i + 1}</kbd><span>${esc(ch.label)}</span>` + (votingEnabled ? `<span class="vote-count" data-vote-count="${i}">0</span>` : '') + (ch === s.defaultChoice ? '<span class="def">default</span>' : '');
+    b.addEventListener('click', () => votingEnabled ? voters?.click(i) : engine.pick(i));
     row.appendChild(b);
   });
+  updateVoteCounts();
+}
+
+function updateVoteCounts() {
+  if (!engine || !renderedEntry) return;
+  const votes = renderedEntry.votes || new Map();
+  const tally = renderedEntry.node.choices.map((_, i) => [...votes.values()].filter(v => v === i).length);
+  renderedEntry.node.choices.slice(0, 4).forEach((_, i) => { const badge = document.querySelector(`[data-vote-count="${i}"]`); if (badge) badge.textContent = tally[i]; });
+  $('#voteSummary').textContent = `${[...votes.values()].length} votes from ${votes.size} voters`;
+}
+
+function showVoteResult(entry, choice, result) {
+  const el = $('#voteResult');
+  if (!result) el.textContent = `No votes → default: ${choice.label}`;
+  else if (result.tied) el.textContent = `Tie → ${result.tieBreak}: ${choice.label}`;
+  else el.textContent = `Chose ${choice.label} (${result.tally.join(' to ')})`;
+  el.hidden = false;
+  clearTimeout(voteResultTimer);
+  voteResultTimer = setTimeout(() => { el.hidden = true; }, 2000);
 }
 
 function markPicked(choice, locked = false) {
@@ -169,6 +210,7 @@ function markPicked(choice, locked = false) {
 }
 
 document.addEventListener('keydown', e => {
+  if (votingEnabled) return;
   if (!engine || e.target.closest('input, select, textarea')) return;
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= 4) engine.pick(n - 1);
@@ -187,15 +229,19 @@ function frame() {
     $('#trackLock').style.right = (engine.options.lockLead / d) * 100 + '%';
     $('#trackLock').hidden = !branching;
 
-    const showChoices = branching && s.entry.windowOpen && s.remaining > 0 && s.entry === renderedEntry;
+    const showChoices = branching && s.entry.windowOpen && (s.remaining > 0 || s.waitingForChoice) && s.entry === renderedEntry;
     $('#choices').hidden = !showChoices;
-    if (showChoices) $('#countdownBar').style.width = Math.max(0, Math.min(100, (s.lockIn / (s.window - engine.options.lockLead)) * 100)) + '%';
+    if (showChoices) {
+      $('#countdownBar').style.width = Math.max(0, Math.min(100, (s.lockIn / (s.window - engine.options.lockLead)) * 100)) + '%';
+      updateVoteCounts();
+    }
 
     let status;
     if (!n.choices.length) status = 'Ending clip';
     else if (n.choices.length === 1) status = 'Continues to ' + story.nodes[n.choices[0].to].label;
     else if (s.locked) status = 'Locked: ' + s.choice.label;
-    else if (s.entry.windowOpen) status = (s.pick ? 'Picked ' + s.pick.label : 'Default ' + s.defaultChoice.label) + ' · locks in ' + Math.max(0, s.lockIn).toFixed(1) + ' s';
+    else if (s.waitingForChoice) status = 'Waiting for a choice';
+    else if (s.entry.windowOpen) status = (s.pick ? 'Picked ' + s.pick.label : 'Choose an option') + (s.pick ? ' · locks in ' + Math.max(0, s.lockIn).toFixed(1) + ' s' : '');
     else status = 'Choices open in ' + Math.max(0, s.remaining - s.window).toFixed(1) + ' s';
     $('#pickStatus').textContent = status;
   }
@@ -292,6 +338,18 @@ $('#pauseBtn').addEventListener('click', () => {
 $('#muteBtn').addEventListener('click', () => {
   video.muted = !video.muted;
   $('#muteBtn').textContent = video.muted ? 'Unmute' : 'Mute';
+});
+
+$('#downloadVotes').addEventListener('click', () => {
+  const q = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
+  const rows = [['node','voterId','choiceIndex','tally','winnerIndex','tied','tieBreak','voters','gapMsAfter']];
+  for (const r of votesLog) {
+    const voterRows = r.voteResult?.votes || [];
+    if (!voterRows.length) rows.push([r.node, '', '', '', '', false, engine.options.tieBreak || 'default', 0, r.gapMsAfter]);
+    for (const [id, index] of voterRows) rows.push([r.node, id, index, r.voteResult.tally.join('|'), r.voteResult.winnerIndex, r.voteResult.tied, r.voteResult.tieBreak, r.voteResult.voters, r.gapMsAfter]);
+  }
+  const blob = new Blob([rows.map(row => row.map(q).join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'branch-votes.csv'; a.click(); URL.revokeObjectURL(a.href);
 });
 
 boot();

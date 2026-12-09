@@ -12,7 +12,7 @@
 //                next entry is scheduled, and its (already prefetched) segments are appended
 //   handoff    → the first frame of the next entry is presented; the seam is measured
 //
-// Events: clipstart, choicewindow, pick, locked, handoff, stall, ended, error
+// Events: clipstart, choicewindow, pick, vote, locked, handoff, stall, ended, error
 
 import { Emitter } from './Emitter.js';
 import { SegmentCache } from './SegmentCache.js';
@@ -125,13 +125,32 @@ export class BranchEngine extends Emitter {
   // ---------------------------------------------------------------- viewer input
 
   pick(index) {
+    if (this.options.voting) return this.vote('screen', index);
     const e = this._entryAt(this.video.currentTime);
     if (!e || e.locked || !e.windowOpen) return false;
     const choice = e.node.choices[index];
     if (!choice) return false;
     e.pick = choice;
-    e.pickedRemaining = e.end - this.video.currentTime;
+    e.pickedRemaining = Math.max(0, e.end - this.video.currentTime);
     this.emit('pick', { entry: e, choice });
+    if (e.waitingForChoice) {
+      this._lock(e, 'picked-after-end');
+      const session = this.session;
+      // Let the selected branch append before moving past the held final frame.
+      this._pump().then(() => {
+        if (session === this.session) this.video.play().catch(err => this.emit('error', err));
+      });
+    }
+    return true;
+  }
+
+  vote(voterId, index) {
+    const e = this._entryAt(this.video.currentTime);
+    if (!e || e.locked || !e.windowOpen || !e.node.choices[index]) return false;
+    if (!e.votes) e.votes = new Map();
+    e.votes.set(voterId, index);
+    const tally = e.node.choices.map((_, i) => [...e.votes.values()].filter(v => v === i).length);
+    this.emit('vote', { entry: e, voterId, index, tally });
     return true;
   }
 
@@ -148,10 +167,14 @@ export class BranchEngine extends Emitter {
       remaining: e.end - t,
       window: this._windowFor(e),
       windowOpen: e.windowOpen && !e.locked,
+      waitingForChoice: !!e.waitingForChoice,
       locked: e.locked,
       pick: e.pick,
       choice: e.choice,
       defaultChoice: e.defaultChoice,
+      votes: [...(e.votes || new Map()).entries()],
+      tally: e.node.choices.map((_, i) => [...(e.votes?.values() || [])].filter(v => v === i).length),
+      voterCount: e.votes?.size || 0,
       lockIn: e.end - this.options.lockLead - t
     };
   }
@@ -177,6 +200,7 @@ export class BranchEngine extends Emitter {
       duration: node.duration, end: start + node.duration,
       next: { video: -1, audio: -1 },       // -1 = init segment not appended yet
       windowOpen: false, locked: false, pick: null, choice: null,
+      votes: new Map(),
       defaultChoice: this._defaultChoice(node)
     };
     this.timeline.push(e);
@@ -218,9 +242,26 @@ export class BranchEngine extends Emitter {
     if (e.locked || !e.node.choices.length) return;
     e.locked = true;
     e.lockReason = reason;
+    let voteResult = null;
+    if (e.votes?.size) {
+      const tally = e.node.choices.map((_, i) => [...e.votes.values()].filter(v => v === i).length);
+      const top = Math.max(...tally);
+      const tiedIndices = tally.map((n, i) => n === top ? i : -1).filter(i => i >= 0);
+      const tieBreak = this.options.tieBreak || 'default';
+      let winnerIndex;
+      if (tiedIndices.length === 1) winnerIndex = tiedIndices[0];
+      else if (tieBreak === 'random') winnerIndex = tiedIndices[Math.floor(Math.random() * tiedIndices.length)];
+      else {
+        const defaultIndex = e.node.choices.indexOf(e.defaultChoice);
+        winnerIndex = tiedIndices.includes(defaultIndex) ? defaultIndex : tiedIndices[0];
+      }
+      e.pick = e.node.choices[winnerIndex];
+      e.pickedRemaining = e.end - this.video.currentTime;
+      voteResult = e.voteResult = { tally, winnerIndex, tied: tiedIndices.length > 1, tieBreak, voters: e.votes.size, votes: [...e.votes.entries()] };
+    }
     e.choice = e.pick || e.defaultChoice;
     const next = this._schedule(e.choice.to, e.end);
-    this.emit('locked', { entry: e, choice: e.choice, next, reason });
+    this.emit('locked', { entry: e, choice: e.choice, next, reason, voteResult });
     this._pump();
   }
 
@@ -238,7 +279,17 @@ export class BranchEngine extends Emitter {
       e.windowOpen = true;
       this.emit('choicewindow', { entry: e, choices: n.choices, prompt: n.prompt, defaultChoice: e.defaultChoice });
     }
-    if (t >= e.end - this.options.lockLead) this._lock(e, e.pick ? 'deadline' : 'timeout');
+    if ((e.pick || (this.options.voting && !e.waitingForChoice)) && t >= e.end - this.options.lockLead) {
+      this._lock(e, e.pick || e.votes?.size ? 'deadline' : 'timeout');
+      return;
+    }
+    // Preserve the choice until it is made. Stop just before the clip boundary so the
+    // browser keeps displaying its final frame while the viewer decides.
+    const holdAt = Math.max(e.start, e.end - this.frameDur);
+    if (!e.pick && !e.waitingForChoice && t >= holdAt) {
+      e.waitingForChoice = true;
+      this.video.pause();
+    }
   }
 
   _onFrame(meta) {
@@ -269,9 +320,13 @@ export class BranchEngine extends Emitter {
     const v = this.video;
     const onWaiting = () => {
       if (session !== this.session || v.seeking || !this.current) return; // startup buffering isn't a seam stall
+      const e = this._entryAt(v.currentTime);
+      // Give the normal deadline logic a chance to turn an end-of-clip waiting event
+      // into the intentional choice pause before treating it as a buffering stall.
+      this._tick();
+      if (e?.waitingForChoice || e?.locked) return;
       this.stallsSinceHandoff++;
       this.emit('stall', { time: v.currentTime });
-      const e = this._entryAt(v.currentTime);
       if (e && !e.locked && e.node.choices.length) this._lock(e, 'stall'); // never wait on an unlocked choice
       this._pump();
     };
@@ -288,22 +343,25 @@ export class BranchEngine extends Emitter {
 
   async _pump() {
     if (!this.tracks) return;
-    if (this.pumping) { this.pumpAgain = true; return; }
+    if (this.pumping) { this.pumpAgain = true; return this.pumpTask; }
     this.pumping = true;
     const session = this.session;
-    try {
-      do {
-        this.pumpAgain = false;
-        await Promise.all(KINDS.map(k => this._fill(k, session)));
-        if (session !== this.session) return;
-        await this._evict(false);
-        await this._maybeEnd(session);
-      } while (this.pumpAgain && session === this.session);
-    } catch (err) {
-      if (session === this.session) this.emit('error', err);
-    } finally {
-      if (session === this.session) this.pumping = false;
-    }
+    this.pumpTask = (async () => {
+      try {
+        do {
+          this.pumpAgain = false;
+          await Promise.all(KINDS.map(k => this._fill(k, session)));
+          if (session !== this.session) return;
+          await this._evict(false);
+          await this._maybeEnd(session);
+        } while (this.pumpAgain && session === this.session);
+      } catch (err) {
+        if (session === this.session) this.emit('error', err);
+      } finally {
+        if (session === this.session) this.pumping = false;
+      }
+    })();
+    return this.pumpTask;
   }
 
   async _fill(kind, session) {

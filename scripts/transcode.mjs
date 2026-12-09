@@ -191,6 +191,9 @@ const compiled = {
   title: story.title, start: story.start, defaults: story.defaults || {},
   fps: O.fps, mime: P.mime, nodes: {}
 };
+const previousCompiledPath = path.join(outDir, 'story.compiled.json');
+let previousCompiled = null;
+try { previousCompiled = JSON.parse(fs.readFileSync(previousCompiledPath, 'utf8')); } catch {}
 const exists = new Set(Object.keys(story.nodes));
 
 // Validate everything up front so a typo fails in milliseconds, not after the first clips encode.
@@ -203,14 +206,35 @@ const plan = Object.entries(story.nodes).map(([id, node]) => {
 });
 
 async function buildNode({ id, node, src }) {
-  const info = probe(src);
-  const hasAudio = info.streams.some(s => s.codec_type === 'audio');
   const nodeDir = path.join(outDir, 'media', id);
   const vDir = path.join(nodeDir, 'video'), aDir = path.join(nodeDir, 'audio');
   const stamp = path.join(nodeDir, 'build.json');
   const st = fs.statSync(src);
   const fingerprint = JSON.stringify({ src, size: st.size, mtime: st.mtimeMs, O, P });
   const cached = !force && fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === fingerprint;
+  const previous = previousCompiled?.nodes?.[id];
+  const cachedFilesExist = (track, kind) => track &&
+    fs.existsSync(path.join(nodeDir, kind, 'init.mp4')) &&
+    track.segments?.every(s => fs.existsSync(path.join(nodeDir, kind, path.basename(s.url))));
+
+  // A matching fingerprint plus the previous manifest is enough to reuse all expensive
+  // media metadata. Probing every source first made even an all-cached editor build slow.
+  if (cached && previous && cachedFilesExist(previous.video, 'video') && cachedFilesExist(previous.audio, 'audio')) {
+    const result = {
+      ...previous,
+      label: node.label || id,
+      prompt: node.prompt || '',
+      choices: node.choices || [],
+      choiceWindow: node.choiceWindow,
+      fallback: node.fallback,
+      source: path.basename(src)
+    };
+    console.log(`${id}: ${path.basename(src)} → ${result.duration.toFixed(3)}s, ${result.video.segments.length} segments${result.hasSourceAudio ? '' : ', silent audio added'} (cached)`);
+    return result;
+  }
+
+  const info = probe(src);
+  const hasAudio = info.streams.some(s => s.codec_type === 'audio');
 
   if (!cached) {
     fs.rmSync(nodeDir, { recursive: true, force: true });
