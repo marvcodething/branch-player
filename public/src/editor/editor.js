@@ -839,4 +839,22 @@ function showExport() {
   close.before(zip);
   // The viewer page needs only the folder's own URL, so the snippet is a plain iframe.
   $('#embedSnippet').value = `<iframe src="https://YOUR-HOST/${storyId}/" width="960" height="540" style="border:0;max-width:100%" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-  $('#exp
+  $('#exportInfo').hidden = false;
+  $('#copySnippet').hidden = false;
+  zip.focus();
+}
+$('#copySnippet').addEventListener('click', async () => {
+  const box = $('#embedSnippet');
+  box.select();
+  try { await navigator.clipboard.writeText(box.value); $('#copySnippet').textContent = 'Copied'; }
+  catch { document.execCommand?.('copy'); }
+  setTimeout(() => { $('#copySnippet').textContent = 'Copy embed code'; }, 1500);
+});
+$('#buildClose').addEventListener('click', () => { $('#buildOverlay').hidden = true; });
+
+window.addEventListener('beforeunload', e => {
+  if (saveTimer) { save(); e.preventDefault(); }
+});
+
+applyView(); // after `view` and every handler exist; before load() so the first render is positioned
+load();

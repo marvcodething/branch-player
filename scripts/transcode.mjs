@@ -269,4 +269,29 @@ async function buildNode({ id, node, src }) {
   video.startPts = firstPts(vDir);
   audio.startPts = firstPts(aDir) + P.audioPriming;
 
-  console.log(`${id}: ${path.basename(src)} → ${duration.toFixed(3)}s, ${video.segments.length} segments${hasAudio ? '' : ', silent audio added'}${cache
+  console.log(`${id}: ${path.basename(src)} → ${duration.toFixed(3)}s, ${video.segments.length} segments${hasAudio ? '' : ', silent audio added'}${cached ? ' (cached)' : ''}`);
+  return {
+    label: node.label || id, prompt: node.prompt || '', choices: node.choices || [],
+    choiceWindow: node.choiceWindow, fallback: node.fallback,
+    duration, hasSourceAudio: hasAudio, source: path.basename(src),
+    video, audio
+  };
+}
+
+// Small worker pool. Results land by index so compiled.nodes keeps story order.
+const results = new Array(plan.length);
+let next = 0, failure = null;
+async function worker() {
+  while (!failure && next < plan.length) {
+    const i = next++;
+    try { results[i] = await buildNode(plan[i]); } catch (err) { failure = failure || err; }
+  }
+}
+console.log(`${draft ? 'Draft build' : 'Building'} ${plan.length} clip(s), ${jobs} at a time (${O.width}x${O.height})`);
+await Promise.all(Array.from({ length: Math.min(jobs, plan.length) }, worker));
+if (failure) throw failure;
+plan.forEach(({ id }, i) => { compiled.nodes[id] = results[i]; });
+
+fs.mkdirSync(outDir, { recursive: true });
+fs.writeFileSync(path.join(outDir, 'story.compiled.json'), JSON.stringify(compiled, null, 2));
+console.log(`\nWrote ${path.relative(root, path.join(outDir, 'story.compiled.json'))} (${O.codec}, ${O.width}x${O.height}@${O.fps}${draft ? ', draft' : ''})`);
