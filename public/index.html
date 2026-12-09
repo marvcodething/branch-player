@@ -31,8 +31,11 @@
           <div id="choices" hidden>
             <div class="prompt" id="prompt"></div>
             <div class="choice-row" id="choiceRow"></div>
+            <div class="vote-summary" id="voteSummary" hidden></div>
+            <div class="voters" id="voterList" hidden></div>
             <div class="countdown"><div id="countdownBar"></div></div>
           </div>
+          <div class="vote-result" id="voteResult" hidden></div>
         </div>
         <div class="transport">
           <div class="transport-top">
@@ -56,6 +59,7 @@
 
       <section class="panel">
         <h2>Handoff log</h2>
+        <button id="downloadVotes" hidden>Download vote log (CSV)</button>
         <div class="summary" id="summary"></div>
         <div class="log" id="log"><p class="empty">Each transition appears here with the time between the last frame of one clip and the first frame of the next. One frame = seamless.</p></div>
       </section>

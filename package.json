@@ -9,7 +9,8 @@
     "build:media": "node scripts/transcode.mjs demo",
     "dev": "node scripts/server.mjs",
     "setup": "npm run demo-clips && npm run build:media",
-    "test:seams": "node scripts/seam-test.mjs 60 \"http://localhost:8080/?story=demo\" --pick"
+    "test:seams": "node scripts/seam-test.mjs 60 \"http://localhost:8080/?story=demo\" --pick",
+    "test:votes": "node scripts/vote-test.mjs"
   },
   "devDependencies": {
     "playwright": "^1.56.0"
