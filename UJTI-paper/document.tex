@@ -1,0 +1,748 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{oxycomps}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,decorations.pathreplacing}
+
+
+
+
+% the system's name, defined once
+\newcommand{\sysname}{UJTI}
+
+\bibliography{references}
+
+\pdfinfo{
+    /Title (UJTI: A No-Code Visual Tool for Authoring Branching Video Stories)
+    /Author (Marvin Romero)
+}
+
+\title{\sysname: A No-Code Visual Tool for \\ Authoring Branching Video Stories}
+\author{Marvin Romero}
+\affiliation{Occidental College}
+\email{mromero3@oxy.edu}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent
+Branching interactive media, in which viewers choose what happens next, is a form of media that creatives rarely work in beyond specialization, because building within it usually means scripting through a game engine or writing custom web code.
+\sysname{} (Path in Pipil Nawat) is a local, no-code tool that lets a creator assemble a custom branching story from video clips by drawing it as a graph.
+It includes a story manager, a node-and-edge-based visual editor with validation and clip management, an in-editor tutorial feature, a build pipeline that normalizes any uploaded footage, a one-step export to a static website, and a player that joins clips into one continuous stream so that choices play back without a visible gap.
+An optional local voting mode lets several people on one machine decide together with keyboards and gamepads, a first step toward the collective viewing experience that motivated the project.
+I evaluated the tool mainly through observed author sessions using the System Usability Scale, with supporting playtests, automated checks of the voting and playback behavior, and measurements of handoffs between clips.
+Six authors across two rounds, the second of which added a tutorial and an orientation, completed a branching story with a combined mean SUS of 77.9. All eight automated checks of voting and playback passed, and all measured handoffs between clips were within half a frame of one frame interval, with no stalls.
+\end{abstract}
+
+\section{Introduction and Problem Context}
+
+\subsection{The Problem}
+
+In interactive branching audiovisual media, in the base case, the viewer watches a clip, chooses among options, and the story continues with the clip they chose.
+Most creatives can shoot, edit, and structure scenes, but building the logic that connects those branches typically requires knowledge of scripting through a game engine or hand-written web technologies.
+That separates the ability to tell a story from the ability to implement it, and discourages people from trying the form.
+The problem this project addresses is a problem of authoring. How can a creative with no programming skills assemble, preview, and share a branching video story?
+The tool has to let an author see and edit a story's structure directly with no code involved, and it has to produce something that plays well, as a creative tool is only useful if what it produces is viable for its user.
+
+\subsection{Why It Matters}
+
+Interactive media within this form is niche, and most consumers do not know a lot about it, if anything at all.
+The value of this project is specific. If a person with no programming background can build a branching story and publish it, the creative form becomes available to more people.
+Interactive narrative scholarship has long treated the cost of authoring branching content as a central obstacle \cite{Kitromili2020,Jones2022Authorial}, and Twine \cite{Twine} showed that branching text stories could be made accessible to non-programmers.
+Comparable tools for video are less common and less accessible.
+The tools that exist (Section~\ref{sec:prior}) are paid hosted services or internal studio tools, and I found none that are particularly customizable, run locally, are open source, and play branches without a visible gap.
+
+\subsection{Societal Context}
+
+The original proposal for this project began from a concern that entertainment has become increasingly solitary through streaming and personal devices.
+The communal experience of cinema and theatre is deprioritized by platforms that prefer individual engagement.
+Interactive work has also been a bit fragile on those platforms recently. Netflix removed its last interactive titles, including \textit{Black Mirror: Bandersnatch}, in May 2025 as it moved toward a gaming focus \cite{Variety2025Bandersnatch}.
+A story that lives at the mercy of its platform disappears when the platform drops its format.
+These concerns shaped the platform, and its communal premise survives in the voting mode.
+Interactivity as a form allows someone to engage further with the material they are ingesting.
+The societal issues that bear most directly on the tool are ones of accessibility and agency, meaning who gets to author interactive media and who is excluded from experiencing it.
+
+\subsection{Contributions and Roadmap}
+
+The project contributes the following.
+\begin{enumerate}
+\item An authoring environment made up of a story manager, a visual node editor with validation and a clip library, and an in-editor tutorial.
+\item A build and export pipeline that accepts ordinary video files and produces a static site that can be hosted or embedded.
+\item A playback engine that joins clips into one continuous stream so branches play without a visible gap.
+\item An optional local multi-input voting mode.
+\item An evaluation of the tool with authors and viewers.
+\end{enumerate}
+Section~\ref{sec:background} gives the concepts a reader needs, Section~\ref{sec:prior} reviews prior work, Section~\ref{sec:methods} describes the tool, Section~\ref{sec:metrics} defines the evaluation, Section~\ref{sec:results} reports and discusses results, Section~\ref{sec:ethics} covers ethics, and Section~\ref{sec:future} covers limitations and future work.
+Replication instructions, a code architecture overview, and the study materials appear in the appendices.
+
+\section{Background}
+\label{sec:background}
+
+\subsection{Interactive Digital Narrative and Branching}
+
+Interactive digital narrative (IDN) refers to computational systems in which user input shapes how a story unfolds \cite{Murray1997,RothKoenitz2016}.
+Murray defines three experiential qualities of such systems, which are agency (the satisfaction of acting and seeing results), immersion, and transformation \cite{Murray1997}.
+A branching narrative is the simplest IDN structure, a directed graph in which each node is a scene and each edge is a choice leading to another node.
+Nodes with no outgoing edges end the story, and edges pointing back to earlier nodes are loops.
+Two facets of that structure drive the design of an authoring tool.
+First, branches multiply, meaning that if every node offers two choices and paths never merge, the number of paths doubles at each level, an effect called the combinatorial explosion or authoring wall \cite{Jones2022Authorial}.
+With video this is laborious, since every branch needs footage, so authors need to merge and loop paths, which a graph makes visible.
+Second, the author must balance structure against freedom, since too little structure leads to incoherence, while too much makes the participation feel meaningless and gimmicky.
+
+\subsection{Node-Based Visual Interfaces}
+
+Node-based interfaces present logic as nodes joined by arrows.
+They are common in compositing, audio, and game-engine tools due to their externalization of relationships that would otherwise sit in code.
+For branching stories, a node graph shows the entire story's structure in totality, which is the property authors would need most when managing branch growth.
+
+\subsection{What the Player Has to Do}
+
+A codec such as H.264 or VP9 compresses video, and a container such as MP4 packages compressed video and audio.
+Compressed video contains keyframes, which can be decoded on their own, and frames in between that depend on their neighbors, so a decoder can only begin at a keyframe.
+A keyframe and the frames that depend on it form a group of pictures (GOP).
+Every frame carries a timestamp telling the engine when it should appear, and the order that frames are decoded in can differ from the order they are shown.
+\sysname{} uses fragmented MP4, in which a short initialization segment describes the codec and is followed by independent media segments, each holding a few seconds of frames and the decode time of its first frame \cite{ISOBMFF}.
+Media Source Extensions (MSE) is a browser API that lets JavaScript feed media into a single video element in short segments \cite{W3CMSE}, the same model adaptive streaming systems use \cite{RFC8216}.
+The page creates a \texttt{MediaSource}, attaches it to a video element, and adds a \texttt{SourceBuffer} per track.
+The append window, a half-open interval, drops any frame or audio sample whose shifted timestamp falls outside of it, which lets a page trim a clip exactly.
+A standard video element prepares a new decoding pipeline each time it starts a new clip.
+Building a branching player using this standard video element produces a visible hitch at each cut (about three frames in my first prototype).
+Feeding every clip into one media source would then avoid the restart, with every clip sharing one encoding.
+A seam is the moment one clip ends and the next begins, which is imperceptible when it lasts exactly one frame interval.
+This matters because an author cannot be asked to prepare footage in a special way in order to provide a smooth transition between clips.
+The player and pipeline must do the normalizing and splicing.
+
+Audio adds two more complications.
+An MSE player waits when the buffered media has a gap, and a gap of a few milliseconds is enough to stall playback.
+AAC encoders also insert a short run of silent priming samples at the start of every encoded stream \cite{AppleAACPriming}.
+Because \sysname{} uses fragmented MP4 appended through MSE, where browsers ignore the edit lists that would normally skip these samples, a player that splices AAC clips must trim the priming itself or each clip's audio will start slightly late.
+
+\section{Prior Work}
+\label{sec:prior}
+
+\subsection{Interactive Video and Its Evaluation}
+
+Interactive video reached a wide audience with Netflix's \textit{Bandersnatch}, whose reception and user experience have been studied empirically \cite{KoenitzRoth2019}.
+That work concerns reception and user experience, while this project focuses on authoring.
+For evaluating viewer experience, Roth and Koenitz map Murray's agency, immersion, and transformation onto measurable dimensions, giving IDN researchers a quantitative measurement \cite{RothKoenitz2016}.
+I draw on these three qualities for the viewer questionnaire (Section~\ref{sec:metrics}) in an adapted form, built for brief sessions.
+
+Interactive film itself is an obscure but established form of media, and its earliest form was collective.
+Rad\'uz \v{C}in\v{c}era's \textit{Kinoautomat} (1967), usually called the first interactive film, stopped at points in its runtime for the audience to vote on what happens next \cite{Hales2005Kinoautomat}.
+Its branches rejoined before each new vote, so the audience was not actually in as much control as they had imagined.
+This is an early instance of the question of shared agency versus its illusion.
+More recently, the feature film \textit{Late Shift} (2016) has been screened in cinemas with the audience voting through a phone app \cite{Yau2020LateShift}.
+Both works treated the experience as a collectively curated one.
+
+\subsection{Branching Authoring Tools and the Authorial Burden}
+
+Twine made text-based branching media accessible to non-programmers \cite{Twine}, and its map-of-passages interface directly inspired \sysname{} and its UI/UX design.
+Shibolet et al.\ propose a framework for classifying and describing IDN authoring tools \cite{Shibolet2018}. Kitromili's interview study with IDN authors explores the difficulty of authoring such media and how tools affect that process \cite{Kitromili2020}, and Jones describes the ``authorial burden'' of interactive narratives, including exponential branching, with strategies authors use to manage it \cite{Jones2022Authorial}.
+Bernstein's study of hypertext structural patterns frames the design space of branching beyond simple noncyclical trees \cite{Bernstein1999}.
+These works shaped two major decisions. The editor should make structure visible and let paths merge and loop rather than assume a tree, and the evaluation should observe authors using the tool, since authoring burden is an experience rather than a metric.
+
+Some tools do target branching video.
+Netflix built an internal branch management tool so that the \textit{Bandersnatch} producers could see the story's timelines and translate it into actionable shoot days \cite{Schuler2019Netflix}.
+Brooker had originally drafted the script in Twine \cite{Bryan2019Bandersnatch}, which suggests that in production-ready environments, a passage map was a natural way for a writer to think about a branching film.
+In the commercial world, there are also alternatives.
+Stornaway is a commercial, browser-based editor that uses a similar flowchart-like approach, but it is a hosted service with accounts and paid plans \cite{Stornaway}.
+Existing IDN tools tend to target text or require a game engine such as Unity or Unreal, and an open, no-code tool for branching video does not seem to be widely released.
+
+\subsection{End-User Development}
+
+End-user development (EUD) studies how non-programmers can be empowered to create computational artifacts.
+M{\o}rch and Mehandjiev frame tailoring as indirect, long-term collaboration between the developers who build a system and the end users who later adapt it, and identify multiple representations of the same artifact and reusable ``application units'' as features that support it \cite{Morch2000}.
+The design lesson I apply from this literature is that tools for non-experts should be expressive enough for meaningful creative decisions yet constrained enough to avoid overwhelming complexity.
+This guided the scope of the editor, which exposes structure, choice wording, and timing overrides, but hides the technical logic.
+
+\subsection{Web Video Playback}
+
+Adaptive streaming systems such as HTTP Live Streaming \cite{RFC8216} deliver one long video in short segments.
+They are designed for linear media, not for media that has to change midstream.
+MSE \cite{W3CMSE} is the lower-level primitive such players are built on.
+\sysname{} borrows the segment-and-append model from MSE, using ffmpeg's HLS muxer as a segmenter, but doesn't use an adaptive streaming player.
+Netflix's engineers faced a similar problem with their interactive titles, describing buffering as especially difficult when the player didn't know what would play next.
+Their early specs required every interactive segment to begin on a two-second boundary so that its first frame was a keyframe \cite{Schuler2019Netflix}.
+\sysname{} applies the same process to every clip.
+
+\subsection{Ethics of Interactive Systems}
+
+Sicart argues that games communicate values through the choices they offer and constrain \cite{Sicart2009}, and Bogost's procedural rhetoric makes the claim that systems persuade through the processes they impose \cite{Bogost2007}.
+Gray et al.\ catalog dark patterns in UX design \cite{Gray2018}, and Ahuja and Kumar analyze user autonomy in the normative evaluation of dark patterns \cite{AhujaKumar2022}. Thaler and Sunstein's work on defaults and nudges is the behavioral background for this \cite{ThalerSunstein2008}.
+For timed interaction, the W3C's Web Content Accessibility Guidelines ask that time limits set by content can be turned off, adjusted, or extended \cite{WCAG22}.
+These sources inform Section~\ref{sec:ethics}, due to the fact that a branching tool's default choice and choice window are design parameters that can inherently nudge viewers.
+
+\section{The Tool}
+\label{sec:methods}
+
+\subsection{Overview}
+
+\sysname{} is a local web application with four parts, shown in Figure~\ref{fig:arch}, which are a story manager, a visual editor, a build and export pipeline, and a player.
+An author creates a story in the manager, builds it in the editor, previews it in the player, and exports the result as a static website.
+Stories and uploaded clips live in per-story folders on the author's machine.
+The platform chosen for this was web-based, motivated by the latency of alternative video playback and by ease of use for the creators.
+The scope of this project centered on creating a usable authoring tool with reliable playback.
+Networked voting became future work, and a single-machine voting mode (Section~\ref{sec:voting}) probes a local version of the idea.
+For evaluation, I use a narrowed version of the full Roth--Koenitz instruments, as seen in Section~\ref{sec:metrics}.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.8cm, inner sep=3pt, text width=1.55cm},
+  arr/.style={-{Stealth[length=4pt]}, thick}
+]
+\node[box] (mg) {Story\\manager};
+\node[box, right=0.45cm of mg] (ed) {Editor\\+ tutorial};
+\node[box, right=0.45cm of ed] (sj) {\texttt{story.json}\\+ clips};
+\node[box, below=0.65cm of sj] (tc) {Build\\(ffmpeg)};
+\node[box, left=0.45cm of tc] (pl) {Player\\(one video stream)};
+\node[box, left=0.45cm of pl] (ex) {Export:\\static site};
+\draw[arr] (mg) -- (ed);
+\draw[arr] (ed) -- (sj);
+\draw[arr] (sj) -- (tc);
+\draw[arr] (tc) -- (pl);
+\draw[arr] (pl) -- (ex);
+\draw[arr] (tc) to[bend left=25] (ex);
+\end{tikzpicture}
+\caption{System overview. The manager and editor produce a story file and clips, the build step compiles them, the player plays the result, and export bundles the result with a viewer.}
+\label{fig:arch}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{editor-screenshot.png}
+\caption{The \sysname{} editor, where cards are clips and arrows are choices.}
+\label{fig:editor}
+\end{figure*}
+
+\subsection{Story Model}
+
+A story is a JSON file with a start node, output settings, default timing parameters, and a dictionary of nodes.
+Each node hosts a label, a source clip, an optional prompt, and a list of choices, each with a label and a target node.
+The number of outgoing choices determines behavior, with none signaling an ending, one signaling a continue node, and two to four presenting a choice menu to the viewer.
+The first choice is the default.
+Per-node overrides can change the choice window and default choice.
+Node IDs are permanent and name the build folders, with labels being editable.
+
+\subsection{Story Manager}
+
+The manager page lists an author's stories as cards.
+An author can create a story, rename it, see its node and clip counts and whether it has been built, open it in the editor, play a built story, or delete it.
+Deleting a story removes its uploaded clips and its generated and exported files.
+The manager talks to a small local server that binds to the local machine only.
+
+\subsection{The Editor}
+
+The editor presents a story as an ``infinite'' canvas of nodes joined by arrows, in the manner of Twine \cite{Twine}, with a side panel for the selected node (Figure~\ref{fig:editor}).
+Nodes are added with a button or by double-clicking the canvas, and snap to the grid of the canvas.
+The canvas pans through drag-and-click functionality.
+To add a choice, the author can drag from a yellow handle on a node's edge onto another node, or onto empty space to create a new node.
+The side panel sets the node's name, video, and the prompt shown above its choices.
+Choices can be added, labeled, reordered, removed, and retargeted.
+An overrides section sets a per-node choice window and fallback rule, and a node can be made the story's start.
+Deleting a node removes the connections that lead to it.
+Edge style displays its type, with green for a default choice, white for other choices, purple for continue nodes, and dashed for a loop back to an earlier node.
+Authors upload a clip by dropping a file on a node or using the upload button.
+A clip library lists the story's uploads and lets the author delete unused ones.
+Edits are autosaved, with a manual save button and a status indicator.
+
+\subsection{Built-In Tutorial}
+
+In order for first-time authors to understand what a node is, how playback moves between nodes, and how to connect them, the editor includes a Tutorial button that opens a skippable walkthrough of twelve steps.
+The steps cover the story map, edge legend, moving around the map, selecting and naming a node, video and clip library, prompts, connecting branches, choice order and fallback, overrides and node actions, title and validation, previewing, and export.
+This feature responds to the early author feedback described in Section~\ref{sec:design-process}.
+
+\subsection{Build, Preview, and Export}
+
+Draft play builds a lower-quality preview more quickly than regular Play, while Play builds the full-quality version.
+Export builds the full-quality story and packages it as a static site and a zip file, with an embed snippet and caching rules for common static hosts.
+The build step accepts any format ffmpeg can read and normalizes every clip in a story to one codec, resolution, frame rate, and audio format.
+It writes fragmented MP4 segments with fixed keyframe spacing, adds silent audio to clips without audio, and pads audio slightly past each clip's end.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\draw[thick] (0,0) -- (7.4,0);
+\foreach \x/\t in {0/{clip starts}, 3.2/{window opens}, 6.6/{lock}, 7.4/{end}} {
+  \draw[thick] (\x,-0.1) -- (\x,0.1);
+  \node[below, align=center] at (\x,-0.12) {\t};
+}
+\draw[decorate,decoration={brace,amplitude=3pt}] (0,0.15) -- (3.15,0.15) node[midway,above=2pt] {prefetch next clips};
+\draw[decorate,decoration={brace,amplitude=3pt}] (3.25,0.15) -- (6.55,0.15) node[midway,above=2pt] {choice window: pick allowed};
+\end{tikzpicture}
+\caption{Lifecycle of a branching clip (not to scale). By default the window opens 5\,s before the end and a pick locks 0.75\,s before the end. With no pick, playback holds on the final frame.}
+\label{fig:lifecycle}
+\end{figure}
+
+\subsection{The Player}
+
+The engine plays the whole story as one timeline using MSE.
+It prefetches the opening of every clip a node could branch to, so the viewer has each potential choice in memory.
+Choices appear a configurable number of seconds before a clip ends.
+A choice made in time is committed shortly before the end of the window.
+If a viewer reaches the last frame of a branching clip without choosing, the player holds that frame and waits for a choice.
+Figure~\ref{fig:lifecycle} shows the timeline of one branching clip.
+A demo page shows playback controls and diagnostics, also exposing settings for the choice window, lock timing, fallback, aspect-ratio handling, and an optional audio crossfade at cuts.
+A simpler viewer page, used for exports, shows only the video with mute and fullscreen controls.
+
+\subsection{How the Player Splices Clips}
+\label{sec:splice}
+
+\begin{lstlisting}[caption={Lifecycle of a branching entry (simplified from \texttt{BranchEngine.js}).},label={lst:lifecycle},float=t,basicstyle=\ttfamily\scriptsize]
+schedule(node, S):          # add entry e at time S
+  e.start = S; e.end = S + node.duration
+  for each target t of node.choices:
+    # both tracks, into memory only
+    prefetch init + first 2 segments of t
+
+on every frame, e = entry at current time T:
+  if T >= e.end - w:  open the choice window
+  if e.pick and T >= e.end - lambda:
+    lock(e, e.pick)
+  if no pick and T >= e.end - 1 frame:
+    pause on the final frame
+    on pick: lock(e, pick), then resume
+
+lock(e, choice):
+  n = schedule(choice.target, e.end)
+  append n's segments with
+    timestampOffset = n.start - p
+    append window   = [n.start, n.end)
+
+on buffering stall while e is unlocked:
+  lock(e, default choice)
+\end{lstlisting}
+
+The engine keeps a timeline, which is a list of entries for every clip that has played or is about to play.
+An entry $e$ starts at $S_e$ and ends at $E_e = S_e + d$, where $d$ is the clip's duration.
+The first entry starts at 0 and every entry after it starts exactly where the last one ended, so the timeline can't have gaps.
+An entry is only created once the clip before it locks its choice, so the timeline ends up being the exact path the viewer took, and a loop just adds the same node again.
+
+MSE lets a page set a \texttt{timestampOffset} that gets added to every timestamp in the media being appended, so a clip can be placed anywhere on the timeline no matter what timestamps it was encoded with.
+Each segment of entry $e$ is appended with
+\[
+\texttt{timestampOffset} = S_e - p,
+\]
+where $p$ is the first presentation time the build saved for that track (after encoding, the build reads each track's first segment to find exactly where its first frame will land once MSE reads it, and for audio adds ffmpeg's AAC priming of 1024 samples, about 21\,ms), which puts the clip's first frame exactly at $S_e$.
+The video append window is $[S_e - \epsilon,\, E_e + \epsilon)$ with $\epsilon = 2$\,ms, so rounding never drops the first or last frame.
+The audio window is $[S_e,\, E_e + 0.2\,\mathrm{s})$.
+Since $p$ already includes the AAC priming, the priming lands before $S_e$ and gets cut off, and the extra 0.2\,s past the end sits in the buffer until the next clip's audio is written over it, so there is never an audio gap at a cut.
+
+Listing~\ref{lst:lifecycle} shows how a branching clip moves through the lifecycle in Figure~\ref{fig:lifecycle}, where $w$ is the choice window (5\,s by default) and $\lambda$ is the lock lead (0.75\,s).
+In voting mode the lock at $E_e - \lambda$ always happens, using the vote tally, or the default if nobody voted.
+
+As soon as a node is scheduled, the engine downloads the first two segments of both tracks for every clip it could branch to (at most four).
+That is about four seconds of each option, held in memory but not appended, so by the time the choice locks the next clip is already there, and only the chosen one ever gets appended.
+If playback stalls for buffering while a choice is still open, the engine locks the default right away, so playback is never stuck waiting on both the network and the viewer at the same time.
+
+To measure seams, the engine gets a frame callback from the browser's \texttt{requestVideoFrameCallback} API \cite{WICGrVFC} for every frame shown and checks which entry that frame belongs to.
+When the entry changes, it logs a handoff with the gap between the two frames' display times and any stalls since the last handoff.
+The automated test passes a seam if that gap is within half a frame of one frame interval and there were no stalls.
+
+\subsection{Local Voting Mode}
+\label{sec:voting}
+
+To explore the collective-choice idea without having to handle networking, the current iteration of \sysname{} supports a voting mode, enabled by a URL parameter or a story setting.
+Each ``voter'' is a keyboard key cluster, a connected gamepad, or on-screen clicks.
+During a choice window, each voter has one vote, which they may change until the choice locks.
+Ties are resolved with a story setting.
+The interface shows live counts on each option, a list of detected voters, and, after the lock, how the decision was reached.
+Voting is off by default and does not change behavior when off.
+
+\subsection{Design Process}
+\label{sec:design-process}
+
+Design was iterative.
+An early round of author sessions with three authors and viewer sessions informed later work.
+Authors asked for tutorial features, variable storage (inventory), and a faster build and preview mode.
+The tutorial addresses the first request, while variables and conditional paths remain future work. Draft play was already there in the first session, but authors still wanted it to be faster.
+
+\subsection{Implementation}
+
+The tool is made in JavaScript with no front-end build step or framework, utilizing a Node server, vanilla JavaScript pages, and ffmpeg for media.
+The engine is independent of the interface so that the demo page, the viewer, and the editor preview share one playback implementation.
+All of the application code is my own. The project relies on ffmpeg and ffprobe for encoding and probing media, the browser's MSE and frame-callback APIs for playback and measurement, and Playwright only for the automated checks.
+
+\section{Evaluation Metrics}
+\label{sec:metrics}
+
+The project is judged mainly on whether non-programmers can use the tool to build a branching story without prior technical knowledge, and secondarily on whether what it produces is viable and whether it behaves as specified.
+
+\subsection{Why These Metrics}
+
+\textbf{SUS.} The System Usability Scale is a standard ten-item questionnaire yielding a score from 0 to 100 \cite{Brooke1996}, and a score near 68 is commonly cited as average \cite{Sauro2011}.
+With only a handful of authors, the score is indicative rather than conclusive.
+Task completion and observed confusion show where in the interface people stalled, which this metric alone cannot.
+
+\textbf{Expressiveness.} Usability and expressiveness are distinct, since an author might complete every task and still feel artistically constrained, which matters for a creative tool.
+
+\textbf{Viewer experience.} A viewer can say whether it feels seamless and whether the choices matter to them.
+I adapted a few items to agency, immersion, and transformation rather than administering the full Roth--Koenitz method \cite{RothKoenitz2016}, which measures many dimensions.
+
+A large audience study was excluded for time and scale.
+
+\subsection{Procedures}
+
+\textbf{Author study.}
+I ran the author study in two rounds of three authors each.
+In both rounds, authors were given the same script and clips supplied by me, and the task was to build a story with a start, one two-way choice, and two endings.
+The first round had no orientation beforehand, and I did not provide any guidance once the task began.
+Its three authors were recruited from previous classes of mine.
+In the second round, three new authors used the tutorial functionality and received an identical three-minute scripted orientation on a practice story before starting.
+In both rounds I asked authors to think aloud.
+I recorded completion, time, confusion events, and help requests, then administered the SUS, the expressiveness and confidence items, and two open-ended questions.
+I counted a confusion event as any point where an author seemingly did not know where to go next, or stalled in their process because of the technology or because they did not understand it.
+An author's expressiveness score is the average of their three expressiveness and confidence items.
+In the first round I also asked four qualitative questions about how authors decided what to do, what they expected from Draft play and Play, how they understood nodes, links, and choices, and what they would change (Appendix~\ref{app:materials}).
+
+\textbf{Viewer playtest.}
+Viewers watched a branching story and made choices, in an earlier round of three viewers and a final round of seven.
+The three viewers in the earlier round came from the same pool of peers as the authors.
+In the final round, viewers were asked whether they noticed a cut, freeze, flicker, or sound glitch, and rated agency, immersion, and transformation from 1 to 5 (Appendix~\ref{app:materials}).
+
+\textbf{Human-subjects considerations.} Participation was voluntary, responses were recorded without names, and no personal data were collected beyond what the questionnaires asked.
+
+\section{Results and Discussion}
+\label{sec:results}
+
+\subsection{Author Study}
+
+\textbf{Earlier round.}
+Three authors built a short story in the editor based on a script and pre-recorded media.
+All found the interface intuitive for non-technical users, one remarking, ``Everything pretty much made sense, any pauses I took were really just to think.''
+They asked for tutorial features, variable storage, and a faster build and preview mode, and felt the implementation limited what could be created while still letting them create what it supported easily.
+I also asked them the four qualitative questions, but I didn't get much of importance back from them.
+The tutorial was added after this round.
+
+\textbf{Final round.}
+Three more authors completed the build task after going through the tutorial and orientation.
+Table~\ref{tbl:authors} gives per-participant results.
+All three were able to complete the task without help, within around 5 minutes.
+The only confusion event was the difference between Draft play and regular Play, which seemed to build in around the same time.
+The mean SUS remained practically the same ($>$68), going from 76.7 without the tutorial to 79.2 with it, and generally the process went a lot more smoothly than without the tutorial.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{ID} & \textbf{Done} & \textbf{Min.} & \textbf{Conf.} & \textbf{Help} & \textbf{SUS} & \textbf{Expr.} \\
+\midrule
+A1 & Yes & 5 & 1 & 0 & 80.0 & 3.67 \\
+A2 & Yes & 3 & 0 & 0 & 85.0 & 4.00 \\
+A3 & Yes & 5 & 0 & 0 & 72.5 & 3.67 \\
+\midrule
+Mean & -- & 4.33 & 0.33 & 0 & 79.2 & 3.78 \\
+\bottomrule
+\end{tabular}
+\caption{Final author round. Done means the task was completed without help, Conf. is observed confusion events, Help is requests for help, and Expr. is expressiveness (1--5).}
+\label{tbl:authors}
+\end{table}
+
+\subsection{Viewer Playtest}
+
+Ten viewers in total watched a branching story and made choices.
+In the earlier round, the first three noticed small glitches or bugs that were fixed immediately and were not large enough to affect the experience.
+None found it hard to stay immersed, and one of the three was familiar with interactive media as a concept.
+Of the final 7 testers, none noticed a cut, freeze, flicker, or sound glitch, and mean ratings were 4.86 for agency, 3 for immersion, and 4.86 for transformation (1--5).
+
+\subsection{Automated Checks}
+
+The voting test checks eight cases. Votes cast before the choice window opens or after the lock are ignored, a voter who changes their vote is only counted once, a majority across key clusters wins, a one-to-one tie goes to the default, no votes falls back to the default, and voting playback produces at least two handoffs within one frame with no stalls.
+All eight cases passed.
+Across five 60-second runs of the handoff test with choices made, the engine logged 21 handoffs, all 21 within half a frame of one frame interval, with a mean gap of 33.3\,ms (range 33.2--33.5\,ms) and zero stalls.
+A run with no choices made stops at the first branching clip, since the player holds on the final frame by design (Section~\ref{sec:splice}), so it only covers continue nodes. Its one handoff was also within tolerance.
+For comparison, cuts in my first two-element prototype took about 100\,ms, roughly three frames (Section~\ref{sec:background}).
+
+\subsection{Did the Tool Solve the Problem?}
+
+Authors in both rounds were able to build and play a branching experience, describing the tool as usable.
+They also reported limits on what the tool can express, with the tool currently covering only purely choice-driven stories.
+In this way, that realm of interactive media design is opened up to people with and without technical expertise alike, once the tool is installed, since installing it still requires a command line (Section~\ref{sec:ethics}).
+
+\subsection{Caveats}
+
+\textbf{Small, convenient samples.} I selected a handful of authors and viewers recruited from peers, and those who know me may rate more generously or be more intrinsically interested in the field.
+
+\textbf{Controlled task.} Authors used clips I supplied and a prescribed task, and did not bring their own stories or media, so the results say little about creative expressiveness for real projects.
+The tutorial and orientation may have also raised completion rates compared with the first round of testing.
+
+\textbf{Novelty.} IDNs can feel exciting because of their unfamiliarity, and one short session cannot show whether the experience stays meaningful in the long term.
+
+\section{Ethical Considerations}
+\label{sec:ethics}
+
+\textbf{Agency and designed defaults.}
+Interactive systems communicate values through the structures they impose \cite{Sicart2009,Bogost2007}.
+In \sysname{}, the author controls the options, the order of the options, the length of the choice window, and the default option.
+Defaults are a form of nudge \cite{ThalerSunstein2008}, and an author could use dark strategies to steer viewers toward a predetermined outcome, a pattern close to the dark patterns described by Gray et al.\ \cite{Gray2018} and analyzed in terms of autonomy by Ahuja and Kumar \cite{AhujaKumar2022}.
+The tool cannot prevent this, but it makes the relevant parameters visible.
+Such patterns could also serve a story that is made on the platform, where steering the viewer can be a deliberate artistic choice rather than manipulation.
+
+\textbf{Accessibility and time limits.}
+A timed choice can exclude viewers who need more time to read, decide, or operate controls, and accessibility guidance asks that time limits be adjustable or removable \cite{WCAG22}.
+In the player, a viewer who gets to the last frame without choosing is not forced into a default, and the player holds on the last frame instead. The one exception is a buffering stall while a choice is still open, which commits the default so playback isn't waiting on the network (Section~\ref{sec:splice}).
+Choices can be made by mouse or by number keys.
+Voting mode reintroduces a deadline, because collective decisions need a closing time.
+The player does not yet support captions.
+Keyboard-only editing is not yet supported either. The editor has keyboard shortcuts for deleting and zooming, but selecting a node and drawing a choice still need a mouse.
+
+\textbf{Who can author.}
+The tool is no-code, meaning no programming is needed to build a story.
+Running it in its current form involves installing Node.js and ffmpeg and starting a local server from a command line.
+In the best case, this is not its final form.
+That would act as a real barrier for the creatives the project targets, and it means the tool currently serves people who are more technically inclined.
+A hosted version would lower this barrier but would raise privacy, cost, and moderation questions.
+Playback has a similar boundary, since exported stories are only tested in desktop browsers and don't play on iPhones yet (Section~\ref{sec:future}), which leaves out viewers who rely on their phone to get online.
+In the United States about 15\% of adults are ``smartphone dependent,'' meaning they own a smartphone but have no home broadband, and that share is higher among lower-income households \cite{Pew2024Mobile}.
+
+\textbf{Copyright and consent.}
+Authors can upload any clip, and the tool does no checks on the content or who owns it.
+Responsibility is fully on the author.
+
+\textbf{Privacy.}
+The editor currently runs locally with no accounts or cloud storage.
+An exported story contains no analytics, and whoever embeds a story controls what is done with events sent to the page that embeds it.
+
+\textbf{Bias and representation in the study.}
+Participants were recruited from Occidental College, mostly peers with CS or media interests, so the findings may not generalize to creatives of other backgrounds, or to people with only a general interest.
+
+\section{Limitations and Future Work}
+\label{sec:future}
+
+\textbf{Authoring.}
+Stories cannot remember earlier choices, and variables with conditional paths (for example, ``you took the key'') were the most requested capability.
+The editor needs a hosted option that does not require installing software, keyboard-accessible editing, and collaboration and version history.
+The tutorial is explanatory only, and a hands-on ``try it'' lesson might help more. I also did not measure how much the tutorial itself helped.
+
+\textbf{Playback.}
+The player has one quality level per story, and adaptive bitrate would need multiple renditions and a bandwidth estimator.
+There is no seeking through branching history, and a choice cannot be changed after it locks.
+iPhone playback needs \texttt{ManagedMediaSource}, which is not yet wired up, so the tool targets desktop browsers.
+Captions are not supported.
+
+\textbf{Collective participation.}
+The proposal's original question, whether collective interactivity yields shared agency or only its illusion \cite{AhujaKumar2022}, remains open.
+Answering it needs networked multi-device voting, a larger audience study, and the full Roth--Koenitz instruments, with attention to how aggregation rules shape participants' sense of influence.
+
+\textbf{Evaluation.}
+Future work should test with more varied authors, including filmmakers with no technical background and users of assistive technology, measure handoffs on more browsers and with real footage, and use a physical measurement of what the viewer perceives.
+
+
+
+\section{Conclusion}
+
+This project built \sysname{}, a local no-code tool for authoring, previewing, and publishing branching audiovisual stories, along with a player that joins clips into one continuous stream.
+Its central design idea is to make the story's structure the editor itself.
+Authors draw the story as a graph, an in-editor tutorial teaches the interface, and the build step takes care of everything required to play the story.
+This platform was created primarily with non-technical creatives in mind.
+The remaining gaps are variables and conditional paths, access for authors who cannot install software, and answering the question of how collective choice changes a viewer's sense of agency.
+
+\printbibliography
+
+\appendix
+
+\clearpage
+\onecolumn
+
+\section{Replication Instructions}
+\label{app:replicate}
+
+This is everything you need to run \sysname{}, make your own story, and rerun the automated checks.
+The code is at \url{https://github.com/marvcodething/branch-player} (commit \texttt{d01b9d2}).
+
+\subsection*{What You Need}
+
+These are the latest versions as of December 2026.
+\begin{itemize}
+\item \textbf{Node.js} 26 LTS (26.14). Anything from Node 20 up should work, since that's the minimum the current Playwright needs.
+\item \textbf{FFmpeg} 9.1, with \texttt{ffmpeg} and \texttt{ffprobe} on your PATH. It needs libx264, plus libvpx-vp9 and libopus if you want the VP9 option.
+\item \textbf{A desktop browser} that supports Media Source Extensions, like Chrome 158, Edge, Firefox, or Safari.
+\item \textbf{Playwright} 1.65, only for the automated checks. \texttt{npm install} grabs it for you.
+\item \textbf{An OS} that runs all of the above. I used macOS 27 (Golden Gate), but nothing in the project is Mac-specific.
+\end{itemize}
+
+\subsection*{Run the Demo}
+
+\begin{lstlisting}
+git clone https://github.com/marvcodething/branch-player
+cd branch-player
+npm install
+npm run setup   # makes the demo clips and builds the demo story
+npm run dev     # starts the server at http://localhost:8080
+\end{lstlisting}
+Then open \texttt{http://localhost:8080/projects.html}.
+It has to be served over HTTP, because MSE doesn't work from a \texttt{file://} page.
+The demo player is at \texttt{/?story=demo}, the viewer is at \texttt{/watch.html?story=demo}, and the editor is at \texttt{/editor.html?story=demo}.
+For voting mode, go to \texttt{/?story=demo\&voting=1}, or set \texttt{defaults.voting: true} in a story.
+Setting \texttt{defaults.tieBreak} to \texttt{"default"} or \texttt{"random"} picks how ties get broken.
+
+\subsection*{Make Your Own Story}
+
+Make a new story on the Stories page and open it in the editor.
+The Tutorial button walks you through everything.
+Upload a clip to each node, drag from a node's yellow handle to add choices, and hit Draft play for a quick preview or Play for full quality.
+Export puts a static site and a zip in \texttt{exports/}, and you can upload that folder to any static host.
+
+\subsection*{Rerun the Automated Checks}
+
+\begin{lstlisting}
+npx playwright install chromium   # only the first time
+npm run dev                       # terminal 1
+npm run test:seams                # terminal 2: handoffs, 60 s, with choices
+npm run test:votes                # terminal 2: voting checks
+node scripts/seam-test.mjs 60 "http://localhost:8080/?story=demo"   # no choices
+\end{lstlisting}
+Playwright's bundled Chromium can't play H.264 or AAC, so either point \texttt{CHROME\_PATH} at a regular Google Chrome install, or set \texttt{output.codec} to \texttt{"vp9"} in \texttt{projects/demo/story.json} and rebuild with \texttt{npm run build:media}.
+The handoff test prints one line per handoff, and a handoff passes if it's within half a frame of one frame interval (33.3\,ms at 30\,fps) with no stalls.
+The voting test prints one line per case.
+Both exit with an error code if anything fails.
+
+\subsection*{If Something Goes Wrong}
+
+\begin{itemize}
+\item \textbf{The story won't play.} It probably hasn't been built yet. Open it in the editor and hit Play, or run \texttt{node scripts/transcode.mjs <id>}.
+\item \textbf{ffmpeg not found.} Install it and make sure \texttt{ffmpeg -version} works in the same terminal.
+\item \textbf{Black screen or nothing plays.} Your browser might not support the codec, so try \texttt{"vp9"}.
+\item \textbf{The port is already in use.} Pick another one with \texttt{node scripts/server.mjs 8081}.
+\item \textbf{A gamepad doesn't show up in voting mode.} Press any button on it once, since Chromium hides gamepads until then.
+\end{itemize}
+\texttt{npm install} gets the newest compatible versions of everything.
+If you'd rather match the exact versions saved in \texttt{package-lock.json}, use \texttt{npm ci} instead.
+
+\section{Code Architecture Overview}
+\label{app:architecture}
+
+\subsection*{Where Things Are}
+
+Table~\ref{tbl:layout} lists the main folders and files and what each one does.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{p{5.6cm}p{10.4cm}}
+\toprule
+\textbf{Path} & \textbf{What it does}\\
+\midrule
+\texttt{projects/<id>/story.json} & The story itself (nodes, choices, output settings)\\
+\texttt{projects/<id>/source/} & The clips uploaded to that story\\
+\texttt{scripts/server.mjs} & Local server for the pages and \texttt{/api/projects} (stories, uploads, builds, exports)\\
+\texttt{scripts/transcode.mjs} & Turns a story into matching fMP4 segments plus a compiled JSON file, using ffmpeg\\
+\texttt{scripts/export.mjs} & Turns a built story into a static site and zip\\
+\texttt{scripts/seam-test.mjs}, \texttt{vote-test.mjs} & Headless tests for handoffs and voting\\
+\texttt{public/src/projects/} & The story manager page\\
+\texttt{public/src/editor/} & \texttt{storyModel.js} (story rules and validation), \texttt{editor.js} (canvas, side panel, save/build/play), \texttt{tutorial.js} (the walkthrough)\\
+\texttt{public/src/engine/} & The playback engine, with no dependencies and no DOM code besides the \texttt{<video>} it's given\\
+\texttt{public/src/ui/app.js}, \texttt{voters.js} & The demo page and its diagnostics, and the local voting inputs\\
+\texttt{public/src/ui/watch.js} & The viewer used for exports and embeds\\
+\bottomrule
+\end{tabular}
+\caption{Repository layout.}
+\label{tbl:layout}
+\end{table}
+
+\subsection*{How Data Moves}
+
+Figure~\ref{fig:arch} shows the overall flow.
+The manager and editor read and write \texttt{story.json} through the server.
+Building runs \texttt{transcode.mjs}, which writes the compiled story and media to \texttt{public/projects/<id>/} (these are generated, so they aren't committed).
+The player fetches the compiled story and hands it to \texttt{BranchEngine}, and export copies the viewer, engine, and media into their own folder.
+
+\subsection*{The Editor}
+
+\texttt{storyModel.js} holds all the story rules as plain functions with no DOM code. That covers adding and deleting nodes, adding, retargeting, moving, and reordering choices, setting the start node, laying out nodes that haven't been placed yet, checking what's reachable, and validation (errors block a build, warnings don't).
+\texttt{editor.js} handles the canvas, side panel, autosave, uploads, and the build, play, and export buttons.
+\texttt{tutorial.js} runs the walkthrough, which finds what to point at through \texttt{data-tutorial} attributes and never changes the story.
+
+\subsection*{The Engine}
+
+\texttt{BranchEngine} runs the timeline and the choice lifecycle, \texttt{TrackBuffer} makes sure operations on a \texttt{SourceBuffer} happen one at a time, \texttt{SegmentCache} downloads segments into a size-limited cache that drops the least recently used ones first, and \texttt{Emitter} is a tiny event emitter.
+The interface only talks to the engine through these calls and events.
+\begin{itemize}
+\item \texttt{new BranchEngine(video, story, options)}, \texttt{start()}, \texttt{stop()}
+\item \texttt{pick(index)}, \texttt{vote(voterId, index)}, \texttt{getState()}, \texttt{prefetchStatus()}, \texttt{setOption(key, value)}
+\item the events \texttt{clipstart}, \texttt{choicewindow}, \texttt{pick}, \texttt{vote}, \texttt{locked}, \texttt{handoff}, \texttt{stall}, \texttt{ended}, \texttt{error}
+\end{itemize}
+For each node, the compiled story gives the engine a duration, a video track and an audio track (each with an init segment URL, a list of segments with their URLs and durations, and a start time), and the node's choices, prompt, label, and any timing overrides.
+At the top level it has the start node, frame rate, MIME types, and default settings.
+
+\subsection*{Why It's Set Up This Way}
+
+\begin{itemize}
+\item \textbf{The engine doesn't know about the interface,} so the demo page, the viewer, and the editor preview all share the same playback code, and a new way of choosing (like the voting inputs) only needs a vote method in the engine.
+\item \textbf{\texttt{story.json} is the one source of truth} and is plain text, so stories can be edited by hand, compared, and version-controlled. Build output is generated and never edited by hand.
+\item \textbf{\texttt{storyModel.js} has no DOM code,} which keeps the story rules testable and separate from the drawing.
+\item \textbf{IDs never change but labels can,} because IDs name the build folders, so renaming a node never breaks media that's already built.
+\item \textbf{Matching encoding is handled in the build, not the player,} because MSE can't join clips that are encoded differently.
+\end{itemize}
+
+\subsection*{Things Not to Break}
+
+Breaking any of these causes stalls at cuts.
+\begin{enumerate}
+\item Every clip in a story shares one encoding.
+\item Keyframes are evenly spaced, with one at the start of every segment.
+\item Every clip has audio.
+\item Audio runs a little past the end of the video and gets overwritten by the next clip.
+\item Start times are calculated the way MSE reads them, including the codec's priming.
+\item Append windows trim each clip exactly.
+\item Every \texttt{SourceBuffer} operation goes through the queue.
+\item Nothing gets appended or removed after \texttt{endOfStream()}.
+\item Cleanup always keeps more than one keyframe interval behind the playhead.
+\item Every async step checks that it still belongs to the current playback session.
+\item A buffering stall in a branching clip that hasn't locked yet locks the default right away (the hold on a clip's last frame is the only time playback should wait for a choice).
+\end{enumerate}
+The handoff test drives the demo page through fixed element IDs (\texttt{\#startBtn}, \texttt{\#choices}, \texttt{\#choice-N}, \texttt{\#endCard}), so keep those if you change the interface.
+
+\subsection*{Adding to It}
+
+\begin{itemize}
+\item \textbf{A new input method} (touch, a new controller). Call \texttt{engine.pick(i)} or \texttt{engine.vote(id, i)} from a UI module, and don't touch the buffers.
+\item \textbf{Story variables and conditional paths.} Extend the \texttt{story.json} format, the validation in \texttt{storyModel.js}, the editor's side panel, and the part of the engine's lock step that picks the next node.
+\item \textbf{Captions.} Add text tracks to the build output and a toggle in the viewer.
+\item \textbf{Adaptive bitrate.} Build multiple quality levels with the same keyframe spacing, add a bandwidth estimate to \texttt{SegmentCache}, and pick a quality level for each segment you append. Audio can stay at one quality.
+\item \textbf{iPhone support.} Hook up \texttt{ManagedMediaSource} and its streaming events.
+\item \textbf{Networked voting.} Add a server that passes votes along, and call \texttt{engine.vote} with each remote voter's ID.
+\end{itemize}
+
+\section{Study Materials}
+\label{app:materials}
+
+\subsection*{Orientation Script}
+
+I read this out loud to every author in the final round, word for word.
+
+``Each box is a video clip. To add a choice, drag from the yellow dot on a box's right edge to another box or to empty space. The first choice is the default. Press Play to try your story. Once you start the task I can't help, so please think aloud. You have ten minutes.''
+
+
+\subsection*{Qualitative Questions (First Round)}
+
+I asked these four questions after the first round of author sessions.
+\begin{enumerate}
+\item ``Walk me through how you decided what to do first. Was there a moment you weren't sure what to do next, or where you expected something to happen that didn't?''
+\item ``When you pressed Draft play or Play, what did you expect to happen, and what actually happened? How did the wait feel?''
+\item ``Tell me what you think a node, a link and a choice are, in your own words. If something went wrong or showed a warning, what did you think it meant?''
+\item ``What did you want to do that you couldn't, or couldn't find? If you could change anything, what would you change first?''
+\end{enumerate}
+
+\subsection*{The Task}
+
+Using the clips I gave you, build a story with a starting clip, one choice with two options, and two endings, then play it.
+
+\subsection*{Questions}
+
+\textbf{SUS} (1 = strongly disagree, 5 = strongly agree), where ``the system'' means \sysname{} \cite{Brooke1996}. The ten items were ``I would like to use it frequently,'' ``it was unnecessarily complex,'' ``it was easy to use,'' ``I would need technical support to use it,'' ``its functions were well integrated,'' ``there was too much inconsistency,'' ``most people would learn it quickly,'' ``it was cumbersome,'' ``I felt confident using it,'' and ``I needed to learn a lot before I could get going.''
+To score it, odd items count as (score $-$ 1), even items count as (5 $-$ score), and the total is multiplied by 2.5.
+
+\textbf{Expressiveness and confidence} (1--5). The three items were ``I could build the story I had in mind,'' ``I felt limited in what I could create'' (scored in reverse), and ``I could make another story without help.''
+
+\textbf{Open-ended.} What was missing? What confused you?
+
+\textbf{Viewer questions.} I wrote these myself, loosely based on Roth and Koenitz's agency, immersion, and transformation \cite{RothKoenitz2016}. Did you notice a cut, freeze, flicker, or sound glitch, and where? Did it feel like one continuous film? On a scale of 1--5, viewers rated ``my choices mattered'' (agency), ``I was absorbed in the story'' (immersion), and ``the story felt different because of my choices'' (transformation).
+
+
+\end{document}
